@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "scope": "only own Popen helper PIDs; temporary hosts and DB",
+  "initial_close_seconds": 0.031,
+  "relaunch_close_seconds": 0.047,
+  "allowed_survived": true,
+  "denied_runs_after_stop": true,
+  "temporary_hosts_unchanged": true,
+  "helpers_cleaned": true
+}

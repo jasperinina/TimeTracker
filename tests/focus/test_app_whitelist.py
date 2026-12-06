@@ -71,7 +71,7 @@ def test_preview_keeps_whitelist_snapshot_after_profile_changes(session_factory)
     assert sessions.active().limits == info.limits
     with session_factory() as db:
         snapshot = db.get(FocusSession, info.id).profile_snapshot
-        assert snapshot["version"] == 2
+        assert snapshot["version"] == 3
         assert snapshot["app_mode"] == "white"
     sessions.stop(info.id)
     assert sessions.history()[0].limits.app_mode is ListMode.WHITE

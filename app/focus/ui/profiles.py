@@ -1,4 +1,4 @@
-"""П6 · 01: профили мягкого режима, чёрные сайты и чёрные/белые программы.
+"""П6 · 01: профили мягкого режима с чёрными/белыми списками ресурсов.
 
 Основа: актуальный макет «01 Фокус · профили», требования ФТ-1.1, 1.2.
 Отложенные настройки читаются из существующих данных, но не редактируются здесь.
@@ -58,7 +58,7 @@ class ProfilesList(QWidget):
         )
         notes.addWidget(
             Note(
-                "Для блокировки сайтов нужны права администратора. "
+                "Для чёрного списка сайтов нужны права администратора. "
                 "Ограничения применяются при запуске сессии.",
                 "warning",
                 icon="alert-triangle",
@@ -91,6 +91,8 @@ class ProfilesList(QWidget):
             count = sum(r.resource_type is kind and r.kind is RuleKind.LIST for r in profile.rules)
             if kind is ResourceType.APP and profile.app_mode is ListMode.WHITE:
                 label = "Разрешено программ"
+            if kind is ResourceType.SITE and profile.site_mode is ListMode.WHITE:
+                label = "Разрешено сайтов"
             counts.append(f"{label}: {count}")
         limits = text("\n".join(counts), "cell-secondary")
         limits.setWordWrap(True)

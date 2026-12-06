@@ -34,9 +34,11 @@ class StartSessionDialog(ModalDialog):
         self.body.addWidget(text(f"{plan.duration_min} мин · окончание около {end}", "heading"))
         self.body.addWidget(text("Ограничения", "heading"))
         white = plan.limits.app_mode is ListMode.WHITE
+        white_sites = plan.limits.site_mode is ListMode.WHITE
+        sites_title = "Разрешённые сайты (белый список)" if white_sites else "Запрещённые сайты"
         apps_title = "Разрешённые программы (белый список)" if white else "Запрещённые программы"
         for title, values in (
-            ("Запрещённые сайты", plan.limits.sites),
+            (sites_title, plan.limits.sites),
             (apps_title, plan.limits.apps),
         ):
             label = text(f"{title}:\n" + ("\n".join(values) or "Не выбраны"), "body")
@@ -59,7 +61,17 @@ class StartSessionDialog(ModalDialog):
                 icon="alert-triangle",
             )
         )
-        if not simulated and plan.limits.sites:
+        if not simulated and white_sites:
+            note = text(
+                "Ограничения сайтов действуют только в профилях Chrome/Edge с подключённым "
+                "расширением TimeTracker Focus. Разрешены выбранные домены и поддомены. "
+                "Домены авторизации и загрузки ресурсов добавьте отдельно. Уже открытые "
+                "страницы обновите. Профили без расширения не контролируются.",
+                "body-secondary",
+            )
+            note.setWordWrap(True)
+            self.body.addWidget(note)
+        if not simulated and plan.limits.sites and not white_sites:
             limits_note = text(
                 "Для сайтов ограничиваются указанный домен и адреса с www и m. "
                 "Остальные поддомены добавьте отдельно. Уже открытые страницы может "
@@ -198,6 +210,15 @@ class ActiveSessionView(QStackedWidget):
             self.rules_label.setText(
                 f"Запрещено сайтов: {len(info.limits.sites)} · "
                 f"Белый список программ: {len(info.limits.apps)}"
+            )
+        if info.limits.site_mode is ListMode.WHITE:
+            apps = (
+                "Разрешено программ"
+                if info.limits.app_mode is ListMode.WHITE
+                else "Запрещено программ"
+            )
+            self.rules_label.setText(
+                f"Белый список сайтов: {len(info.limits.sites)} · {apps}: {len(info.limits.apps)}"
             )
 
     def _stop(self) -> None:

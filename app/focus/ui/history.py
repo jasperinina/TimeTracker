@@ -95,5 +95,7 @@ class SessionHistory(QWidget):
             tooltip += "\nДлительность включает время до снятия ограничений при перезапуске."
         if info.limits.app_mode is ListMode.WHITE:
             tooltip += f"\nБелый список программ: {len(info.limits.apps)}"
+        if info.limits.site_mode is ListMode.WHITE:
+            tooltip += f"\nБелый список сайтов: {len(info.limits.sites)} (расширение Chrome/Edge)"
         row.setToolTip(tooltip)
         return row

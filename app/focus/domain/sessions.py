@@ -65,8 +65,9 @@ def _info(row: FocusSession) -> SessionInfo:
     snapshot = row.profile_snapshot
     try:
         app_mode = ListMode(snapshot.get("app_mode", ListMode.BLACK.value))
+        site_mode = ListMode(snapshot.get("site_mode", ListMode.BLACK.value))
     except (ValueError, TypeError) as exc:
-        raise SessionStateError("В снимке сессии повреждён режим списка программ") from exc
+        raise SessionStateError("В снимке сессии повреждён режим списка ресурсов") from exc
     return SessionInfo(
         row.id,
         row.profile_name,
@@ -74,7 +75,9 @@ def _info(row: FocusSession) -> SessionInfo:
         row.planned_end_at,
         row.ended_at,
         row.end_reason,
-        Limits(tuple(snapshot.get("sites", ())), tuple(snapshot.get("apps", ())), app_mode),
+        Limits(
+            tuple(snapshot.get("sites", ())), tuple(snapshot.get("apps", ())), app_mode, site_mode
+        ),
         simulated=snapshot.get("simulated") is True,
     )
 
@@ -129,13 +132,10 @@ class SessionService:
                 raise NotFoundError("Профиль не найден")
             if (
                 profile.mode is not Mode.SOFT
-                or profile.site_mode is not ListMode.BLACK
                 or profile.unlock_policy is not UnlockPolicy.NONE
                 or any(rule.kind is not RuleKind.LIST for rule in profile.rules)
             ):
-                raise ValidationError(
-                    "Для запуска выберите мягкий профиль с чёрным списком сайтов без исключений"
-                )
+                raise ValidationError("Для запуска выберите мягкий профиль без исключений")
             draft = _clean(
                 ProfileDraft(
                     profile.name,
@@ -143,11 +143,14 @@ class SessionService:
                     tuple(r.value for r in profile.rules if r.resource_type is ResourceType.SITE),
                     tuple(r.value for r in profile.rules if r.resource_type is ResourceType.APP),
                     profile.app_mode,
+                    profile.site_mode,
                 )
             )
             # Продуктовое предположение: пустой профиль сохраняется, но запускать его нельзя.
             if draft.app_mode is ListMode.WHITE and not draft.apps:
                 raise ValidationError("Добавьте хотя бы одну разрешённую программу", field="apps")
+            if draft.site_mode is ListMode.WHITE and not draft.sites:
+                raise ValidationError("Добавьте хотя бы один разрешённый сайт", field="sites")
             if not draft.sites and not draft.apps:
                 raise ValidationError(
                     "Добавьте в профиль хотя бы один сайт или программу", field="rules"
@@ -156,7 +159,7 @@ class SessionService:
                 profile.id,
                 draft.name,
                 draft.duration_min,
-                Limits(draft.sites, draft.apps, draft.app_mode),
+                Limits(draft.sites, draft.apps, draft.app_mode, draft.site_mode),
             )
 
     def start(self, plan: SessionPlan) -> SessionInfo:
@@ -167,10 +170,13 @@ class SessionService:
                 plan.limits.sites,
                 plan.limits.apps,
                 plan.limits.app_mode,
+                plan.limits.site_mode,
             )
         )
         if draft.app_mode is ListMode.WHITE and not draft.apps:
             raise ValidationError("Добавьте хотя бы одну разрешённую программу", field="apps")
+        if draft.site_mode is ListMode.WHITE and not draft.sites:
+            raise ValidationError("Добавьте хотя бы один разрешённый сайт", field="sites")
         if not draft.sites and not draft.apps:
             raise ValidationError(
                 "Добавьте в профиль хотя бы один сайт или программу", field="rules"
@@ -179,7 +185,7 @@ class SessionService:
             plan.profile_id,
             draft.name,
             draft.duration_min,
-            Limits(draft.sites, draft.apps, draft.app_mode),
+            Limits(draft.sites, draft.apps, draft.app_mode, draft.site_mode),
         )
         applied = False
         try:
@@ -195,11 +201,11 @@ class SessionService:
                     profile_id=plan.profile_id,
                     profile_name=plan.profile_name,
                     profile_snapshot={
-                        "version": 2,
+                        "version": 3,
                         "name": plan.profile_name,
                         "duration_min": plan.duration_min,
                         "mode": Mode.SOFT.value,
-                        "site_mode": ListMode.BLACK.value,
+                        "site_mode": draft.site_mode.value,
                         "app_mode": draft.app_mode.value,
                         "unlock_policy": UnlockPolicy.NONE.value,
                         "sites": list(plan.limits.sites),

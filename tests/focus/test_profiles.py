@@ -10,7 +10,6 @@ from app.focus.domain.models import (
     FocusProfile,
     FocusRule,
     FocusSession,
-    ListMode,
     Mode,
     ResourceType,
     RuleKind,
@@ -123,15 +122,13 @@ def test_missing_profile_has_clear_error(profiles):
         profiles.update(999, ProfileDraft("Работа", 25))
 
 
-@pytest.mark.parametrize("advanced", ["strict", "whitelist", "exception"])
+@pytest.mark.parametrize("advanced", ["strict", "exception"])
 def test_simple_editor_does_not_erase_unsupported_settings(profiles, session_factory, advanced):
     profile = profiles.create(ProfileDraft("Работа", 25, sites=("vk.com",)))
     with session_factory.begin() as session:
         stored = session.get(FocusProfile, profile.id)
         if advanced == "strict":
             stored.mode = Mode.STRICT
-        elif advanced == "whitelist":
-            stored.site_mode = ListMode.WHITE
         else:
             stored.rules.append(
                 FocusRule(

@@ -8,7 +8,7 @@ from app.core.ui.dialog import MessageDialog
 from app.core.ui.theme import theme
 from app.core.ui.widgets import Page, text
 from app.focus.domain.errors import FocusError
-from app.focus.domain.models import ListMode, Mode, RuleKind, UnlockPolicy
+from app.focus.domain.models import Mode, RuleKind, UnlockPolicy
 from app.focus.domain.profiles import ProfileService
 from app.focus.domain.sessions import SessionInfo, SessionService
 from app.focus.ui.editor import ProfileEditor
@@ -188,7 +188,6 @@ class FocusSection(QStackedWidget):
             profile = self._profiles.get(profile_id)
             if (
                 profile.mode is not Mode.SOFT
-                or profile.site_mode is not ListMode.BLACK
                 or profile.unlock_policy is not UnlockPolicy.NONE
                 or any(rule.kind is not RuleKind.LIST for rule in profile.rules)
             ):

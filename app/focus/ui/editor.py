@@ -1,7 +1,7 @@
-"""П6 · 02: редактор мягкого профиля, чёрные сайты и чёрные/белые программы.
+"""П6 · 02: редактор мягкого профиля, чёрные и белые списки ресурсов.
 
 Основа: «02 Профиль · мягкий режим», ФТ-1.1, 1.5, 1.8.
-Белые сайты, исключения, привязки, строгий режим и задержка отмены отложены.
+Белые сайты требуют расширения Chrome/Edge. Строгий режим и исключения отложены.
 """
 
 from pathlib import PureWindowsPath
@@ -62,11 +62,17 @@ class ProfileEditor(Page):
         columns.addWidget(rules, 1, Qt.AlignmentFlag.AlignTop)
         sites_header = QHBoxLayout()
         sites_header.addWidget(text("Сайты", "heading"), 1)
-        sites_header.addWidget(StatusPill("Чёрный список"))
         rules.body.addLayout(sites_header)
-        caption = text("Укажите домены сайтов, которые нужно ограничить.", "body-secondary")
-        caption.setWordWrap(True)
-        rules.body.addWidget(caption)
+        self.site_mode = SegmentedControl(
+            [(ListMode.BLACK.value, "Чёрный список"), (ListMode.WHITE.value, "Белый список")],
+            compact=True,
+        )
+        self.site_mode.setAccessibleName("Режим списка сайтов")
+        self.site_mode.changed.connect(self._refresh_site_mode)
+        rules.body.addWidget(self.site_mode)
+        self.sites_caption = text("", "body-secondary")
+        self.sites_caption.setWordWrap(True)
+        rules.body.addWidget(self.sites_caption)
         self.sites_rows = QVBoxLayout()
         self.sites_rows.setSpacing(4)
         rules.body.addLayout(self.sites_rows)
@@ -137,6 +143,8 @@ class ProfileEditor(Page):
         self.duration.set_value(str(profile.duration_min) if profile else "25")
         self.app_mode.set_value(profile.app_mode.value if profile else ListMode.BLACK.value)
         self._refresh_app_mode()
+        self.site_mode.set_value(profile.site_mode.value if profile else ListMode.BLACK.value)
+        self._refresh_site_mode()
         self.sites = (
             [r.value for r in profile.rules if r.resource_type is ResourceType.SITE]
             if profile
@@ -162,6 +170,16 @@ class ProfileEditor(Page):
             "Для запуска добавьте хотя бы одну разрешённую программу."
             if white
             else "Выбранные программы будут закрываться на время сессии."
+        )
+
+    def _refresh_site_mode(self, _value: str = "") -> None:
+        self.sites_caption.setText(
+            "В Chrome/Edge с расширением разрешены выбранные домены и поддомены. "
+            "Другие HTTP/HTTPS-запросы ограничиваются. Домены входа и загрузки ресурсов "
+            "добавьте отдельно. Требуется установленное и подключённое расширение "
+            "TimeTracker Focus."
+            if self.site_mode.value() == ListMode.WHITE.value
+            else "Укажите домены сайтов, которые нужно ограничить."
         )
 
     @staticmethod
@@ -261,6 +279,7 @@ class ProfileEditor(Page):
             tuple(self.sites),
             tuple(self.apps),
             ListMode(self.app_mode.value()),
+            ListMode(self.site_mode.value()),
         )
         try:
             if self.profile_id is None:

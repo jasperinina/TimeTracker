@@ -11,6 +11,7 @@ class Limits:
     sites: tuple[str, ...] = ()
     apps: tuple[str, ...] = ()
     app_mode: ListMode = ListMode.BLACK
+    site_mode: ListMode = ListMode.BLACK
 
 
 class Blocker(Protocol):

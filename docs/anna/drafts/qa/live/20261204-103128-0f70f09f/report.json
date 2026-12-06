@@ -1,0 +1,29 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "baseline_https_responses",
+      "statuses": {
+        "example.com": 200,
+        "example.org": 403
+      }
+    },
+    {
+      "step": "site_block_and_allowed_domain",
+      "ok": true,
+      "control_https_status": 403
+    },
+    {
+      "step": "early_stop_restores_hosts_and_resolution",
+      "ok": true
+    },
+    {
+      "step": "normal_end_after_five_minutes",
+      "ok": true
+    },
+    {
+      "step": "restart_recovery_restores_hosts_and_resolution",
+      "ok": true
+    }
+  ]
+}

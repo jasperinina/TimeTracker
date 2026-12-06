@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "initial_process_block",
+      "ok": true,
+      "latency_seconds": 0.016
+    },
+    {
+      "step": "repeated_process_block",
+      "ok": true,
+      "latency_seconds": 0.75
+    },
+    {
+      "step": "early_stop_releases_program",
+      "ok": true
+    },
+    {
+      "step": "normal_end_releases_program",
+      "ok": true,
+      "clock": "controlled"
+    },
+    {
+      "step": "system_hosts_unchanged",
+      "ok": true
+    }
+  ]
+}
