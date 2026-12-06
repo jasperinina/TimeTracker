@@ -5,13 +5,23 @@
 """
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from app.core.ui.controls import Note
 from app.core.ui.table import Column, Table, TableRow
 from app.core.ui.widgets import IconButton, StatusPill, text
 from app.focus.domain.models import FocusProfile, ListMode, Mode, ResourceType, RuleKind
 from app.focus.domain.profiles import ProfileService
+
+
+class _ProfileName(QLabel):
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # Ячейка вложена в контейнеры общей таблицы: закрепляем фактическую
+        # высоту переноса после получения реальной ширины, включая первый показ.
+        needed = self.heightForWidth(event.size().width())
+        if needed > 0 and self.minimumHeight() != needed:
+            self.setMinimumHeight(needed)
 
 
 class ProfileRow(TableRow):
@@ -82,7 +92,8 @@ class ProfilesList(QWidget):
         layout = QVBoxLayout(name_cell)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
-        name = text(profile.name, "cell-medium")
+        name = _ProfileName(profile.name)
+        name.setProperty("role", "cell-medium")
         name.setWordWrap(True)
         layout.addWidget(name)
         layout.addWidget(text(f"{profile.duration_min} мин", "caption"))

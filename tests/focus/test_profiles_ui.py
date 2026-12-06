@@ -1,9 +1,14 @@
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QLabel
 
+from app.core.main_window import MainWindow
 from app.core.ui.theme import theme
+from app.focus.blocker.base import MemoryBlocker
 from app.focus.domain.models import ResourceType
 from app.focus.domain.profiles import ProfileDraft, ProfileService
+from app.focus.domain.sessions import SessionService
+from app.focus.startup import FocusStartup
 from app.focus.ui.section import FocusSection
 
 
@@ -17,6 +22,40 @@ def section(qtbot, qapp, session_factory):
     widget.show()
     widget.profiles = profiles
     return widget
+
+
+def test_saved_profile_name_fits_when_main_window_first_opens(qtbot, qapp, session_factory):
+    theme().install(qapp)
+    name = "Проверка полного цикла 2"
+    ProfileService(session_factory).create(ProfileDraft(name, 5, sites=("example.com",)))
+    startup = FocusStartup(SessionService(session_factory, MemoryBlocker()))
+    window = MainWindow(session_factory, focus=startup)
+    qtbot.addWidget(window)
+    window.show()
+    window.sidebar.select("focus")
+    qtbot.wait(50)
+    [row] = window.focus_section.list_page.table.rows()
+    label = next(label for label in row.findChildren(QLabel) if label.text() == name)
+    assert label.height() >= label.heightForWidth(label.width())
+
+
+@pytest.mark.parametrize("width", [780, 1040])
+@pytest.mark.parametrize(
+    "name", ["Проверка полного цикла", "Проверка профиля с длинным названием " * 2]
+)
+def test_wrapped_profile_name_is_visible_inside_row(section, qtbot, width, name):
+    section.profiles.create(ProfileDraft(name, 5, sites=("example.com",)))
+    section.show_list()
+    [row] = section.list_page.table.rows()
+    label = next(label for label in row.findChildren(QLabel) if label.text() == name.strip())
+    for current_width in (width, 780 if width == 1040 else 1040, width):
+        section.resize(current_width, 680)
+        qtbot.wait(50)
+        needed = label.heightForWidth(label.width())
+        assert label.height() >= needed
+        origin = label.mapTo(row, label.rect().topLeft())
+        assert origin.y() >= 0
+        assert origin.y() + label.height() <= row.height()
 
 
 def test_create_profile_through_editor_and_open_again(section, qtbot):
