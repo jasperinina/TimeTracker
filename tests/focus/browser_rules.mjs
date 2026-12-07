@@ -12,6 +12,11 @@ assert.equal(rules[1].action.type, "allow");
 assert.ok(rules[1].priority > rules[0].priority);
 assert.deepEqual(rules[1].condition.requestDomains, ["example.com"]);
 assert.deepEqual(buildRules(validatePolicy({type: "policy", revision: "", mode: "off"})), []);
+const black = buildRules(validatePolicy({...message, mode: "black", sites: ["example.net", "example.net"]}, 100000));
+assert.equal(black.length, 1, "black list does not block all domains or create an allow rule");
+assert.equal(black[0].action.type, "block");
+assert.deepEqual(black[0].condition.requestDomains, ["example.net"]);
+assert.ok(black[0].condition.resourceTypes.includes("main_frame"));
 for (const patch of [{sites: []}, {sites: ["example.com/x"]}, {expires: 99}, {expires: 200}, {mode: "unknown"}]) {
   assert.throws(() => validatePolicy({...message, ...patch}, 100000));
 }

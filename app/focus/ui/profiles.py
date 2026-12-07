@@ -69,7 +69,7 @@ class ProfilesList(QWidget):
         notes.addWidget(
             Note(
                 "Для чёрного списка сайтов нужны права администратора. "
-                "Ограничения применяются при запуске сессии.",
+                "Для контроля запросов Chrome/Edge подключите расширение TimeTracker Focus.",
                 "warning",
                 icon="alert-triangle",
             ),

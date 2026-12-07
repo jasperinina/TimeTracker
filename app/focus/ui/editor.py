@@ -179,7 +179,9 @@ class ProfileEditor(Page):
             "добавьте отдельно. Требуется установленное и подключённое расширение "
             "TimeTracker Focus."
             if self.site_mode.value() == ListMode.WHITE.value
-            else "Укажите домены сайтов, которые нужно ограничить."
+            else "Укажите домены сайтов, которые нужно ограничить. "
+            "Для Chrome/Edge подключите расширение TimeTracker Focus: "
+            "оно блокирует запросы браузера дополнительно к hosts."
         )
 
     @staticmethod

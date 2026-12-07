@@ -96,7 +96,7 @@ def main() -> int:
             with lock:
                 acknowledged.update(
                     revision=revision,
-                    mode="white" if message.get("mode") == "white" else "off",
+                    mode=message["mode"] if message.get("mode") in ("white", "black") else "off",
                     error=str(message.get("error", ""))[:300],
                 )
     except (OSError, ValueError):

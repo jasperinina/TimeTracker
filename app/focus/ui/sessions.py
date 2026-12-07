@@ -73,9 +73,11 @@ class StartSessionDialog(ModalDialog):
             self.body.addWidget(note)
         if not simulated and plan.limits.sites and not white_sites:
             limits_note = text(
-                "Для сайтов ограничиваются указанный домен и адреса с www и m. "
-                "Остальные поддомены добавьте отдельно. Уже открытые страницы может "
-                "потребоваться обновить после начала сессии.",
+                "Через hosts ограничиваются указанный домен и адреса с www и m. "
+                "В Chrome/Edge с подключённым расширением TimeTracker Focus "
+                "дополнительно блокируются запросы к доменам и их поддоменам. "
+                "Без расширения уже открытые соединения или другой способ разрешения "
+                "адресов могут сохранять доступ. Уже открытые страницы обновите.",
                 "body-secondary",
             )
             limits_note.setWordWrap(True)

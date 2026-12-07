@@ -116,6 +116,118 @@ def test_idle_clear_has_no_side_effects(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_browser_black_mode_ack_poll_expiry_and_switch_to_white(tmp_path):
+    peer = BrowserPeer(tmp_path)
+    blocker = peer.blocker()
+    blocker.apply(("example.net",), mode=ListMode.BLACK)
+    first = policy_message(tmp_path / "policy.json", peer.now)
+    assert first["mode"] == "black" and first["sites"] == ["example.net"]
+    assert read_json(peer.client)["mode"] == "black"
+    peer.now += 2
+    peer.sync()
+    blocker.poll()
+    assert read_json(tmp_path / "policy.json")["expires"] == peer.now + 8
+    assert policy_message(tmp_path / "policy.json", peer.now + 9)["mode"] == "off"
+    blocker.apply(("example.com",))
+    second = policy_message(tmp_path / "policy.json", peer.now)
+    assert second["mode"] == "white" and second["revision"] != first["revision"]
+    blocker.clear()
+    assert read_json(peer.client)["mode"] == "off"
+
+
+def test_unknown_browser_mode_keeps_existing_policy(tmp_path):
+    peer = BrowserPeer(tmp_path)
+    blocker = peer.blocker()
+    blocker.apply(("example.com",))
+    before = (tmp_path / "policy.json").read_bytes()
+    with pytest.raises(BlockerError, match="Неизвестный режим"):
+        blocker.apply(("example.net",), mode="invalid")
+    assert (tmp_path / "policy.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("end", ["stop", "tick", "recover"])
+def test_black_sites_apply_hosts_and_browser_then_remove_both(tmp_path, session_factory, end):
+    peer = BrowserPeer(tmp_path / "bridge")
+    path = tmp_path / "hosts"
+    original = b"# user entry"
+    path.write_bytes(original)
+    backend = WindowsBlocker(
+        HostsBlocker(path, lambda: None), make_blocker(), lambda: True, browser=peer.blocker()
+    )
+    clock = {"now": datetime(2026, 12, 7, tzinfo=UTC)}
+    service = SessionService(session_factory, backend, lambda: clock["now"])
+    profile = ProfileService(session_factory).create(
+        ProfileDraft("Чёрные сайты", 5, sites=("example.net",))
+    )
+    info = service.start(service.preview(profile.id))
+    assert b"0.0.0.0 example.net" in path.read_bytes()
+    assert read_json(peer.client)["mode"] == "black"
+    assert backend.warnings == ()
+    clock["now"] += timedelta(seconds=300 if end == "tick" else 60)
+    result = service.stop(info.id) if end == "stop" else getattr(service, end)()
+    assert result.end_reason in (EndReason.COMPLETED, EndReason.EARLY_SOFT, EndReason.RECOVERED)
+    assert read_json(peer.client)["mode"] == "off"
+    assert path.read_bytes() == original
+
+
+def test_black_sites_attach_browser_opened_after_session_start(tmp_path):
+    bridge = tmp_path / "bridge"
+    path = tmp_path / "hosts"
+    path.write_bytes(b"# user entry")
+    backend = WindowsBlocker(
+        HostsBlocker(path, lambda: None),
+        make_blocker(),
+        lambda: True,
+        browser=BrowserBlocker(bridge),
+    )
+    from app.focus.blocker.base import Limits
+
+    backend.apply(Limits(sites=("example.net",)))
+    assert "Расширение браузера не подключено" in backend.warnings[0]
+    peer = BrowserPeer(bridge)
+    backend.browser = peer.blocker()
+    backend.poll()
+    assert read_json(peer.client)["mode"] == "black"
+    assert backend.warnings == ()
+    backend.clear()
+    assert read_json(peer.client)["mode"] == "off"
+    assert path.read_bytes() == b"# user entry"
+
+
+def test_black_browser_failure_rolls_back_hosts_and_session(tmp_path, session_factory):
+    peer = BrowserPeer(tmp_path / "bridge")
+    peer.reject = True
+    path = tmp_path / "hosts"
+    path.write_bytes(b"# user entry")
+    backend = WindowsBlocker(
+        HostsBlocker(path, lambda: None), make_blocker(), lambda: True, browser=peer.blocker()
+    )
+    service = SessionService(session_factory, backend)
+    profile = ProfileService(session_factory).create(
+        ProfileDraft("Чёрные сайты", 5, sites=("example.net",))
+    )
+    with pytest.raises(BlockerError):
+        service.start(service.preview(profile.id))
+    assert service.active() is None
+    assert path.read_bytes() == b"# user entry"
+    assert read_json(peer.path / "policy.json")["mode"] == "off"
+
+
+def test_black_browser_does_not_bypass_admin_requirement(tmp_path):
+    from app.focus.blocker.base import Limits
+
+    peer = BrowserPeer(tmp_path / "bridge")
+    path = tmp_path / "hosts"
+    path.write_bytes(b"# user entry")
+    backend = WindowsBlocker(
+        HostsBlocker(path, lambda: None), make_blocker(), lambda: False, browser=peer.blocker()
+    )
+    with pytest.raises(BlockerError, match="администратора"):
+        backend.apply(Limits(sites=("example.net",)))
+    assert not (peer.path / "policy.json").exists()
+    assert path.read_bytes() == b"# user entry"
+
+
 @pytest.mark.parametrize(
     "patch",
     [
@@ -124,7 +236,7 @@ def test_idle_clear_has_no_side_effects(tmp_path):
         {"sites": "example.com"},
         {"expires": 99},
         {"expires": 1000},
-        {"mode": "black"},
+        {"mode": "unknown"},
         {"revision": "broken"},
     ],
 )
@@ -246,7 +358,8 @@ def test_failed_browser_confirmation_compensates_without_recording_session(
     assert hosts.read_bytes() == b"# user hosts"
 
 
-def test_native_host_process_acknowledges_and_releases_expired_lease(tmp_path):
+@pytest.mark.parametrize("mode", ["white", "black"])
+def test_native_host_process_acknowledges_and_releases_expired_lease(tmp_path, mode):
     import os
     import threading
     import time
@@ -258,7 +371,7 @@ def test_native_host_process_acknowledges_and_releases_expired_lease(tmp_path):
         {
             "version": 1,
             "revision": revision,
-            "mode": "white",
+            "mode": mode,
             "sites": ["example.com"],
             "expires": time.time() + 4,
         },
@@ -282,9 +395,9 @@ def test_native_host_process_acknowledges_and_releases_expired_lease(tmp_path):
     try:
         message = read_message(process.stdout)
         assert message is not None, process.stderr.read().decode("utf-8", errors="replace")
-        assert message["mode"] == "white"
+        assert message["mode"] == mode
         assert message["revision"] == revision
-        send_message(process.stdin, {"type": "ack", "revision": revision, "mode": "white"})
+        send_message(process.stdin, {"type": "ack", "revision": revision, "mode": mode})
         deadline = time.monotonic() + 6
         acknowledged = False
         while time.monotonic() < deadline:

@@ -9,7 +9,7 @@ export function validatePolicy(message, now = Date.now()) {
     throw new Error("Некорректное сообщение TimeTracker");
   }
   if (message.mode === "off") return {mode: "off", revision: message.revision, expires: 0, sites: []};
-  if (message.mode !== "white" || !/^[a-f0-9]{32}$/.test(message.revision)
+  if (!["white", "black"].includes(message.mode) || !/^[a-f0-9]{32}$/.test(message.revision)
       || !Number.isFinite(message.expires) || message.expires * 1000 <= now
       || message.expires * 1000 > now + 9000
       || !Array.isArray(message.sites) || message.sites.length < 1 || message.sites.length > 1000
@@ -22,6 +22,11 @@ export function validatePolicy(message, now = Date.now()) {
 
 export function buildRules(policy) {
   if (policy.mode === "off") return [];
+  if (policy.mode === "black") return [
+    {id: 1, priority: 1, action: {type: "block"},
+      condition: {regexFilter: "^(https?|wss?)://",
+        requestDomains: [...new Set(policy.sites)], resourceTypes: RESOURCE_TYPES}},
+  ];
   return [
     {id: 1, priority: 1, action: {type: "block"},
       condition: {regexFilter: "^(https?|wss?)://", resourceTypes: RESOURCE_TYPES}},

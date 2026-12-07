@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TimeTracker Focus",
-  "version": "0.1.0",
-  "description": "Белый список сайтов на время мягкой сессии TimeTracker",
+  "version": "0.1.1",
+  "description": "Чёрный и белый списки сайтов на время мягкой сессии TimeTracker",
   "minimum_chrome_version": "120",
   "permissions": ["declarativeNetRequest", "nativeMessaging", "alarms"],
   "background": {"service_worker": "background.js", "type": "module"}

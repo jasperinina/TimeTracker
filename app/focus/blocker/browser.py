@@ -1,4 +1,4 @@
-"""Белые сайты в подключённых профилях Chrome/Edge. Чёрные сайты остаются в hosts."""
+"""Списки сайтов в подключённых профилях Chrome/Edge, с подтверждением правил."""
 
 import time
 from collections.abc import Callable, Sequence
@@ -15,6 +15,7 @@ from app.focus.browser.state import (
     write_json,
 )
 from app.focus.domain.errors import BlockerError
+from app.focus.domain.models import ListMode
 from app.focus.domain.rules import normalize_domain
 
 
@@ -33,6 +34,10 @@ class BrowserBlocker:
         self._timeout = timeout
         self._sites: tuple[str, ...] = ()
         self._revision = ""
+        self._mode = ListMode.WHITE
+
+    def connected(self) -> bool:
+        return bool(self._clients())
 
     def _clients(self) -> dict[str, dict]:
         result = {}
@@ -52,11 +57,11 @@ class BrowserBlocker:
     def validate(self, sites: Sequence[str]) -> tuple[str, ...]:
         clean = tuple(dict.fromkeys(normalize_domain(site) for site in sites))
         if not clean or len(clean) > MAX_DOMAINS:
-            raise BlockerError(f"Для белого списка сайтов укажите от 1 до {MAX_DOMAINS} доменов")
+            raise BlockerError(f"Для расширения укажите от 1 до {MAX_DOMAINS} доменов")
         if not self._clients():
             raise BlockerError(
                 "Подключите расширение TimeTracker Focus в Chrome или Edge и откройте браузер. "
-                "Без подключённого расширения белый список сайтов недоступен."
+                "Без подключённого расширения браузерные правила недоступны."
             )
         return clean
 
@@ -68,8 +73,8 @@ class BrowserBlocker:
                     "version": 1,
                     "revision": self._revision,
                     "mode": mode,
-                    "sites": list(self._sites) if mode == "white" else [],
-                    "expires": self._now() + LEASE_SECONDS if mode == "white" else 0,
+                    "sites": list(self._sites) if mode != "off" else [],
+                    "expires": self._now() + LEASE_SECONDS if mode != "off" else 0,
                 },
             )
         except OSError as exc:
@@ -91,14 +96,19 @@ class BrowserBlocker:
                 raise BlockerError("Расширение браузера не подтвердило изменение правил. Повторите")
             self._sleep(0.05)
 
-    def apply(self, sites: Sequence[str]) -> None:
+    def apply(self, sites: Sequence[str], *, mode: ListMode = ListMode.WHITE) -> None:
+        try:
+            selected = ListMode(mode)
+        except (ValueError, TypeError) as exc:
+            raise BlockerError("Неизвестный режим списка сайтов") from exc
         self._sites = self.validate(sites)
+        self._mode = selected
         targets = set(self._clients())
         if not targets:
             raise BlockerError("Связь с расширением браузера потеряна")
         self._revision = uuid4().hex
-        self._publish("white")
-        self._wait(targets, "white")
+        self._publish(self._mode.value)
+        self._wait(targets, self._mode.value)
 
     def poll(self) -> None:
         if not self._sites:
@@ -106,14 +116,14 @@ class BrowserBlocker:
         clients = self._clients()
         if not clients:
             raise BlockerError("Связь с расширением потеряна. Повторите")
-        self._publish("white")
+        self._publish(self._mode.value)
         if any(
             value.get("revision") != self._revision
-            or value.get("mode") != "white"
+            or value.get("mode") != self._mode.value
             or value.get("error")
             for value in clients.values()
         ):
-            self._wait(set(clients), "white")
+            self._wait(set(clients), self._mode.value)
 
     def clear(self) -> None:
         if not self._sites and not (self.directory / "policy.json").exists():

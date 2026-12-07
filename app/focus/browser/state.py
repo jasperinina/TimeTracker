@@ -65,7 +65,7 @@ def policy_message(path: Path, now: float) -> dict:
     deadline = value.get("expires")
     valid = (
         value.get("version") == 1
-        and value.get("mode") == "white"
+        and value.get("mode") in ("white", "black")
         and revision
         and isinstance(deadline, (float, int))
         and now < deadline <= now + LEASE_SECONDS + 1
@@ -81,7 +81,7 @@ def policy_message(path: Path, now: float) -> dict:
     return {
         "type": "policy",
         "revision": revision,
-        "mode": "white" if valid else "off",
+        "mode": value["mode"] if valid else "off",
         "sites": domains if valid else [],
         "expires": deadline if valid else 0,
     }

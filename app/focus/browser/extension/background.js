@@ -41,7 +41,7 @@ async function receive(connection, message) {
     }
     expiry = policy.expires * 1000;
     clearTimeout(timer);
-    if (policy.mode === "white") {
+    if (policy.mode !== "off") {
       timer = setTimeout(() => enqueue(checkExpiry), Math.max(0, expiry - Date.now()));
     }
     acknowledge(connection, policy.revision, policy.mode);
@@ -52,7 +52,7 @@ async function receive(connection, message) {
 }
 
 async function checkExpiry() {
-  if (activeMode === "white" && Date.now() >= expiry) await clearRules();
+  if (activeMode !== "off" && Date.now() >= expiry) await clearRules();
 }
 
 function connect() {
