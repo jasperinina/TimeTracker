@@ -197,6 +197,195 @@ def start_sequence():
 ALL = (use_case, er_model, session_states, start_sequence)
 
 
+# Итоговый отчет: схемы по фактической реализации, функции следующего этапа – пунктиром.
+PLANNED = "dashed=1;strokeColor=#888888;fontColor=#555555;"
+
+
+def use_case_final():
+    d = Diagram("Варианты использования (итоговый отчет)")
+    d.node("Подсистема управления цифровой концентрацией", 160, 20, 680, 560,
+           "rounded=0;fillColor=none;verticalAlign=top;fontStyle=1;")
+    user = d.node("Пользователь", 50, 250, 40, 80, ACTOR)
+    os_actor = d.node("Операционная<br>система", 920, 90, 40, 80, ACTOR)
+    browser = d.node("Браузер<br>с расширением", 920, 300, 40, 80, ACTOR)
+
+    left = [
+        "Создать и изменить профиль",
+        "Настроить черный или белый список сайтов",
+        "Настроить черный или белый список программ",
+        "Запустить сессию концентрации",
+        "Завершить сессию досрочно",
+        "Просмотреть историю сессий",
+    ]
+    uc = {}
+    for i, text in enumerate(left):
+        uc[text] = d.node(text, 190, 60 + i * 80, 260, 56, UC)
+        d.edge(user, uc[text], style=ASSOC + "entryX=0;entryY=0.5;")
+
+    right = {
+        "preview": ("Просмотреть ограничения перед запуском", 60, ""),
+        "apps": ("Закрыть запрещенные программы", 150, ""),
+        "sites": ("Ограничить запросы к сайтам", 240, ""),
+        "clear": ("Снять ограничения", 330, ""),
+        "recover": ("Снять оставшиеся ограничения после сбоя", 420, ""),
+        "strict": ("Строгий режим и пароль доверенного лица (следующий этап)", 505, PLANNED),
+    }
+    for key, (text, y, extra) in right.items():
+        uc[key] = d.node(text, 560, y, 250, 56, UC + extra)
+
+    side = ASSOC + "entryX=1;entryY=0.5;"
+    d.edge(os_actor, uc["apps"], style=side)
+    d.edge(browser, uc["sites"], style=side)
+    d.edge(browser, uc["clear"], style=side)
+
+    start = uc["Запустить сессию концентрации"]
+    stop = uc["Завершить сессию досрочно"]
+    d.edge(start, uc["preview"], "«include»",
+           DEP + LBL + "exitX=0.8;exitY=0.05;entryX=0.1;entryY=0.85;")
+    d.edge(start, uc["apps"], "«include»", DEP + LBL + "exitX=0.95;exitY=0.25;entryX=0;entryY=0.7;")
+    d.edge(start, uc["sites"], "«include»", DEP + LBL + "exitX=1;exitY=0.5;entryX=0;entryY=0.6;")
+    d.edge(stop, uc["clear"], "«include»", DEP + LBL + "exitX=1;exitY=0.3;entryX=0;entryY=0.6;")
+    return d.save(OUT, "f1_use_case")
+
+
+def er_model_final():
+    d = Diagram("Модель данных (итоговый отчет)")
+    grey = "rounded=0;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fillColor=#EEEEEE;"
+    box = "rounded=0;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;fillColor=#FFFFFF;"
+    planned = box + PLANNED
+
+    def table(name, rows, x, y, w, style, note=""):
+        h = 42 + 17 * len(rows)
+        return d.node(table_label(name, rows, note), x, y, w, h, style)
+
+    project = table("project", ["id: INTEGER PK", "name: TEXT", "…"], 20, 20, 210, grey,
+                    "(общая)")
+    task = table("task", ["id: INTEGER PK", "project_id: FK → project", "name: TEXT", "…"],
+                 20, 170, 210, grey, "(общая)")
+    profile = table("focus_profile", [
+        "id: INTEGER PK", "name: TEXT UNIQUE", "duration_min: INTEGER",
+        "mode: soft | strict", "site_mode: black | white", "app_mode: black | white",
+        "unlock_policy: none | password", "project_id: FK → project NULL",
+        "task_id: FK → task NULL", "created_at, updated_at: DATETIME",
+    ], 310, 20, 280, box)
+    rule = table("focus_rule", [
+        "id: INTEGER PK", "profile_id: FK → focus_profile", "resource_type: site | app",
+        "kind: list | exception", "value: TEXT (домен или путь к exe)", "title: TEXT NULL",
+    ], 680, 20, 270, box)
+    session = table("focus_session", [
+        "id: INTEGER PK", "profile_id: FK → focus_profile NULL", "profile_name: TEXT",
+        "profile_snapshot: JSON", "mode: soft | strict", "task_id: FK → task NULL",
+        "started_at: DATETIME (UTC)", "planned_end_at: DATETIME (UTC)",
+        "ended_at: DATETIME NULL", "status: active | finished",
+        "end_reason: completed | early_soft |", "      password | recovered NULL",
+        "unlock_hash: TEXT NULL",
+    ], 310, 290, 280, box)
+    block = table("focus_block_event", [
+        "id: INTEGER PK", "session_id: FK → focus_session", "occurred_at: DATETIME",
+        "resource_type: site | app", "target: TEXT", "action: blocked | terminated",
+    ], 680, 290, 270, planned, "(следующий этап)")
+    table("app_setting", ["key: TEXT PK", "value: TEXT"], 20, 380, 210, grey, "(общая)")
+
+    rel = "edgeStyle=orthogonalEdgeStyle;endFill=0;startFill=0;endSize=12;startSize=12;"
+    one_many = rel + "startArrow=ERmandOne;endArrow=ERmany;"
+    opt_many = rel + "startArrow=ERzeroToOne;endArrow=ERmany;"
+    d.edge(project, task, style=one_many)
+    d.edge(project, profile, style=opt_many + "exitX=1;exitY=0.3;entryX=0;entryY=0.15;")
+    d.edge(task, profile, style=opt_many + "exitX=1;exitY=0.3;entryX=0;entryY=0.6;")
+    d.edge(task, session, style=opt_many + "exitX=1;exitY=0.8;entryX=0;entryY=0.3;")
+    d.edge(profile, rule, style=one_many + "exitX=1;exitY=0.2;entryX=0;entryY=0.3;")
+    d.edge(profile, session, style=opt_many)
+    d.edge(session, block, style=one_many + PLANNED + "exitX=1;exitY=0.25;entryX=0;entryY=0.4;")
+    return d.save(OUT, "f2_er_model")
+
+
+def session_states_final():
+    d = Diagram("Состояния мягкой сессии")
+    st = "rounded=1;arcSize=30;fillColor=#FFFFFF;strokeColor=#333333;"
+    start = d.node("", 20, 247, 26, 26, "ellipse;fillColor=#000000;strokeColor=#000000;")
+    preview = d.node("Предпросмотр<br>ограничений", 70, 230, 150, 60, st)
+    active = d.node("<b>Активна</b><br>ограничения применены", 380, 230, 190, 60, st)
+    confirm = d.node("Подтверждение досрочного завершения", 380, 40, 190, 60, st)
+    clearing = d.node("Снятие ограничений", 760, 230, 180, 60, st)
+    recover = d.node("Восстановление при следующем запуске", 380, 440, 190, 60, st)
+    done = d.node("Завершена<br>(completed, early_soft, recovered)", 1040, 230, 200, 60, st)
+    end = d.node("", 1300, 245, 30, 30, "ellipse;shape=endState;fillColor=#000000;")
+
+    lbl = ARROW + "verticalAlign=bottom;"
+    d.edge(start, preview, style=ARROW)
+    d.edge(preview, active, "«Начать<br>фокус»", lbl)
+    d.edge(preview, end, "«Отмена»", lbl + "exitX=0.5;exitY=1;entryX=0.5;entryY=1;",
+           points=[(145, 560), (1315, 560)])
+    d.edge(active, active, "", ARROW + "exitX=0.1;exitY=1;entryX=0.35;entryY=1;",
+           points=[(399, 330), (446, 330)])
+    d.node("каждую секунду /<br>закрыть программы,<br>продлить аренду правил",
+           250, 315, 140, 50, TEXT.format("right"))
+    d.edge(active, confirm, "", ARROW + "exitX=0.3;exitY=0;entryX=0.3;entryY=1;")
+    d.node("«Завершить<br>досрочно»", 300, 140, 130, 40, TEXT.format("right"))
+    d.edge(confirm, active, "", ARROW + "exitX=0.7;exitY=1;entryX=0.7;entryY=0;")
+    d.node("«Продолжить фокус»", 514, 140, 140, 40, TEXT.format("left"))
+    d.edge(confirm, clearing, "«Завершить фокус»", lbl + "exitX=1;exitY=0.5;entryX=0.5;entryY=0;",
+           points=[(850, 70)])
+    d.edge(active, clearing, "время истекло", lbl)
+    d.edge(clearing, done, "сняты", lbl)
+    d.edge(clearing, active, "ошибка / показать «Повторить»",
+           ARROW + "verticalAlign=top;exitX=0.3;exitY=1;entryX=0.9;entryY=1;",
+           points=[(814, 310), (551, 310)])
+    d.edge(active, recover, "", ARROW + "exitX=0.5;exitY=1;entryX=0.5;entryY=0;")
+    d.node("сбой<br>приложения", 485, 360, 100, 40, TEXT.format("left"))
+    d.edge(recover, done, "ограничения сняты / recovered",
+           lbl + "exitX=1;exitY=0.5;entryX=0.5;entryY=1;", points=[(1140, 470)])
+    d.edge(done, end, style=ARROW)
+    return d.save(OUT, "f3_session_states")
+
+
+def sequence_final():
+    d = Diagram("Запуск и завершение сессии (итоговый отчет)")
+    names = ["Пользователь", "Раздел «Фокус»", "SessionService", "БД",
+             "WindowsBlocker", "Расширение браузера"]
+    life = "shape=umlLifeline;perimeter=lifelinePerimeter;container=0;collapsible=0;size=44;"
+    cx = {}
+    for i, n in enumerate(names):
+        x = 20 + i * 165
+        d.node(n, x, 20, 140, 850, life)
+        cx[n] = x + 70
+
+    def msg(a, b, y, text, ret=False):
+        style = (RETURN if ret else ARROW) + "verticalAlign=bottom;" + LBL
+        d.edge(label=text, style=style, src_pt=(cx[a], y), tgt_pt=(cx[b], y))
+
+    msg("Пользователь", "Раздел «Фокус»", 100, "запуск профиля")
+    msg("Раздел «Фокус»", "SessionService", 135, "preview(профиль)")
+    msg("SessionService", "Раздел «Фокус»", 170, "план: длительность, списки", ret=True)
+    msg("Пользователь", "Раздел «Фокус»", 205, "«Начать фокус»")
+    msg("Раздел «Фокус»", "SessionService", 240, "start(план)")
+    msg("SessionService", "БД", 275, "запись сессии со снимком")
+    msg("SessionService", "WindowsBlocker", 310, "apply(ограничения)")
+    d.node("закрыть программы,<br>записать hosts", cx["WindowsBlocker"] + 8, 325, 130, 34,
+           TEXT.format("left") + "fontStyle=2;")
+    msg("WindowsBlocker", "Расширение браузера", 380, "правила сайтов, срок 8 с")
+    msg("Расширение браузера", "WindowsBlocker", 415, "подтверждение", ret=True)
+    msg("SessionService", "БД", 450, "фиксация транзакции")
+    msg("SessionService", "Раздел «Фокус»", 485, "сессия активна", ret=True)
+
+    frame = "shape=umlFrame;whiteSpace=wrap;html=1;width=160;height=26;fillColor=none;"
+    d.node("loop [каждую секунду]", 180, 505, 850, 125, frame)
+    msg("Раздел «Фокус»", "SessionService", 555, "tick()")
+    msg("SessionService", "WindowsBlocker", 585, "poll(): закрыть программы")
+    msg("WindowsBlocker", "Расширение браузера", 615, "продлить срок правил")
+
+    d.node("opt [время истекло]", 180, 645, 850, 210, frame)
+    msg("SessionService", "WindowsBlocker", 695, "clear()")
+    msg("WindowsBlocker", "Расширение браузера", 730, "снять правила")
+    msg("Расширение браузера", "WindowsBlocker", 765, "подтверждение", ret=True)
+    msg("SessionService", "БД", 800, "ended_at, end_reason = completed")
+    msg("SessionService", "Раздел «Фокус»", 835, "итог и запись в истории", ret=True)
+    return d.save(OUT, "f4_sequence")
+
+
+FINAL = (use_case_final, er_model_final, session_states_final, sequence_final)
+
+
 if __name__ == "__main__":
     for fn in ALL:
         print(fn())

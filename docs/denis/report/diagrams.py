@@ -144,26 +144,29 @@ def er_model():
         "id: INTEGER PK", "task_id: FK → task", "started_at: DATETIME (UTC)",
         "ended_at: DATETIME NULL (NULL – учет идет)", "source: timer | manual | restored",
         "is_estimate: BOOLEAN", "note: TEXT NULL", "last_seen_at: DATETIME",
-        "created_at, updated_at: DATETIME",
+        "reviewed_at: DATETIME NULL", "created_at, updated_at: DATETIME",
     ], 400, 270, 300, box)
-    idle = table("idle_period", [
-        "id: INTEGER PK", "time_entry_id: FK → time_entry", "started_at, ended_at: DATETIME",
-        "resolution: pending | work | break |", "      partial | other_task",
-        "counted_minutes: INTEGER NULL", "reassigned_task_id: INTEGER NULL",
-    ], 790, 270, 280, planned, "(следующий этап)")
-    change = table("entry_change", [
-        "id: INTEGER PK", "time_entry_id: INTEGER NULL", "changed_at: DATETIME",
-        "action: create | edit | split |", "      reassign | delete",
-        "before, after: JSON", "reason: TEXT NULL",
-    ], 400, 520, 300, planned, "(следующий этап)")
-    table("day_review", ["day: DATE PK", "confirmed_at: DATETIME NULL",
-                         "unlocked_at: DATETIME NULL"], 790, 520, 280, planned, "(следующий этап)")
+    table("idle_period", [
+        "id: INTEGER PK", "started_at: DATETIME", "ended_at: DATETIME NULL",
+        "task_id: INTEGER NULL", "resolution: NULL | work | break |",
+        "      partial | other_task | auto_pause", "split_at: DATETIME NULL",
+        "target_task_id: INTEGER NULL", "created_at: DATETIME",
+        "resolved_at: DATETIME NULL",
+    ], 790, 270, 280, box)
+    table("history_change", [
+        "id: INTEGER PK", "action: added | updated | deleted |",
+        "      restored | split | reviewed |", "      day_confirmed | day_unlocked",
+        "entry_id: INTEGER NULL", "day: DATE NULL", "before, after: JSON NULL",
+        "reason: TEXT NULL", "created_at: DATETIME",
+    ], 400, 520, 300, box)
+    table("day_confirmation", ["day: DATE PK", "confirmed_at: DATETIME"],
+          790, 520, 280, box)
     table("activity_sample", [
         "id: INTEGER PK", "started_at: DATETIME", "seconds: INTEGER", "app: TEXT",
         "window_title: TEXT NULL", "domain: TEXT NULL",
     ], 40, 470, 270, planned, "(следующий этап)")
-    table("app_setting", ["key: TEXT PK", "value: TEXT", "порог и режим бездействия,",
-          "уровень сбора"], 790, 650, 280, box)
+    table("app_setting", ["key: TEXT PK", "value: TEXT",
+          "порог и режим бездействия"], 790, 630, 280, box)
 
     rel = "edgeStyle=orthogonalEdgeStyle;endFill=0;startFill=0;endSize=12;startSize=12;"
     one_many = rel + "startArrow=ERmandOne;endArrow=ERmany;"
@@ -173,8 +176,6 @@ def er_model():
     d.edge(project, category, style=opt_many + "exitX=0.8;exitY=0;entryX=0.5;entryY=0;",
            points=[(256, 12), (930, 12)])
     d.edge(task, entry, style=one_many + "exitX=1;exitY=0.3;entryX=0;entryY=0.2;")
-    d.edge(entry, idle, style=one_many + "exitX=1;exitY=0.2;entryX=0;entryY=0.2;")
-    d.edge(entry, change, style=opt_many + "exitX=0.5;exitY=1;entryX=0.5;entryY=0;")
     return d.save(OUT, "03_er_model")
 
 

@@ -6,7 +6,8 @@
 Запуск из папки docs/denis/report (отчет не должен быть открыт в Word):
     .venv/bin/python build.py                 # промежуточный отчет Закусилова Д.
     .venv/bin/python build.py final           # итоговый отчет Закусилова Д. по практике
-    .venv/bin/python build.py anna            # отчет Григорьевой А.
+    .venv/bin/python build.py anna            # промежуточный отчет Григорьевой А.
+    .venv/bin/python build.py anna_final      # итоговый отчет Григорьевой А. по практике
     .venv/bin/python build.py --no-diagrams   # без перерисовки схем
     .venv/bin/python build.py --no-word       # без Word: переносы и оглавление не обновляются
     .venv/bin/python build.py --pdf           # дополнительно сохранить PDF рядом с docx
@@ -38,6 +39,14 @@ REPORTS = {
         "title": md2docx.SUPERVISOR_MITYANINA,
         "diagrams": diagrams.ALL,
         "final": True,  # оформление по требованиям кафедры к итоговому отчету
+    },
+    "anna_final": {
+        "source": DOCS / "anna" / "drafts" / "report" / "report_final.md",
+        "target": DOCS / "anna" / "drafts" / "report" / "ПрИ-402_Григорьева_А_Д_Отчет_по_практике.docx",
+        "student": "Григорьева",
+        "title": md2docx.SUPERVISOR_MITYANINA,
+        "diagrams": diagrams_anna.FINAL,
+        "final": True,
     },
     "anna": {
         "source": DOCS / "anna" / "drafts" / "report" / "report.md",
