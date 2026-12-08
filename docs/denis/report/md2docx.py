@@ -27,6 +27,13 @@ WIDE_TABLE_PT = 10  # не меньше 10 пт по требованиям ка
 TEXT_WIDTH_CM = 21 - 3 - 1
 LINE_PT = 21  # одна строка основного текста (14 пт × 1,5)
 
+# Оформление итогового отчета по требованиям кафедры (правила оформления и презентация
+# «Оформление отчета по практике»): заголовки не жирные, между текстом и следующим
+# заголовком две пустые строки, перечисления и список литературы с красной строки,
+# содержание с третьим уровнем и приложениями. build.py включает для цели final;
+# промежуточные отчеты собираются по-прежнему.
+FINAL = False
+
 INLINE = re.compile(r"(\*\*[^*]+\*\*|`[^`]+`)")
 LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 
@@ -68,15 +75,32 @@ def setup_document():
 
     for level, size in ((1, 14), (2, 14), (3, 14)):
         style = doc.styles[f"Heading {level}"]
-        set_font(style, size, bold=True, italic=False)
+        set_font(style, size, bold=not FINAL, italic=False)
         hpf = style.paragraph_format
         hpf.first_line_indent = Cm(1.25) if level > 1 else Cm(0)
         hpf.alignment = WD_ALIGN_PARAGRAPH.CENTER if level == 1 else WD_ALIGN_PARAGRAPH.LEFT
-        # между заголовком главы, параграфа и текстом – одна пустая строка
-        hpf.space_before = Pt(0 if level == 1 else LINE_PT)
+        # между заголовком главы, параграфа и текстом – одна пустая строка;
+        # в итоговом отчете между текстом и следующим заголовком – две
+        hpf.space_before = Pt(0 if level == 1 else LINE_PT * (2 if FINAL else 1))
         hpf.space_after = Pt(LINE_PT)
-        hpf.line_spacing = 1.0
+        hpf.line_spacing = 1.5 if FINAL else 1.0
         hpf.keep_with_next = True
+    if FINAL:
+        section.footer_distance = Cm(1.25)
+        # строки содержания: 14 пт, не жирные, без отступов, как в образце кафедры
+        from docx.enum.style import WD_STYLE_TYPE
+
+        for level in (1, 2, 3):
+            style = doc.styles.add_style(f"toc {level}", WD_STYLE_TYPE.PARAGRAPH)
+            style.element.set(qn("w:styleId"), f"TOC{level}")
+            style.element.attrib.pop(qn("w:customStyle"), None)
+            style.base_style = normal
+            set_font(style, BODY_PT, bold=False)
+            tpf = style.paragraph_format
+            tpf.first_line_indent = Cm(0)
+            tpf.left_indent = Cm(0)
+            tpf.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            tpf.line_spacing = 1.3  # интервал содержания правилами не задан; так оно на одной странице
     return doc
 
 
@@ -126,11 +150,35 @@ def add_table(doc, rows, number=0, breaks=()):
     def text_len(cells, c):
         return len(LINK.sub(r"\1", cells[c]).replace("**", "").replace("`", "")) if c < len(cells) else 0
 
+    # в широкой таблице итогового отчета заголовки столбцов (кроме первого) повернуты
+    vertical = FINAL and cols > 6
     weights = []
     for c in range(cols):
-        longest = max(text_len(cells, c) for cells in rows)
-        weights.append(min(max(longest, 13), 70) ** 0.75)
-    widths = [Cm(TEXT_WIDTH_CM * w / sum(weights)) for w in weights]
+        source = body if vertical and c else rows
+        longest = max(text_len(cells, c) for cells in source)
+        weights.append(min(max(longest, 3 if vertical and c else 13), 70) ** 0.75)
+    cm = [TEXT_WIDTH_CM * w / sum(weights) for w in weights]
+    if FINAL:
+        # столбец не уже самого длинного слова: иначе Word разрывает слово посередине
+        def word_cm(c):
+            source = body if vertical and c else rows
+            words = [w for cells in source if c < len(cells)
+                     for w in LINK.sub(r"", cells[c]).replace("**", "").split()]
+            longest = max((len(w) for w in words), default=1)
+            return longest * 0.19 * size / 11 + 0.45
+        need = [word_cm(c) for c in range(cols)]
+        for _ in range(cols):
+            short = [c for c in range(cols) if cm[c] < need[c] - 1e-6]
+            if not short:
+                break
+            for c in short:
+                cm[c] = need[c]
+            free = [c for c in range(cols) if c not in short and cm[c] > need[c]]
+            excess = sum(cm) - TEXT_WIDTH_CM
+            spare = sum(cm[c] - need[c] for c in free)
+            for c in free:
+                cm[c] -= excess * (cm[c] - need[c]) / spare if spare else 0
+    widths = [Cm(w) for w in cm]
 
     def make_part(part_rows):
         table = doc.add_table(rows=0, cols=cols)
@@ -143,6 +191,11 @@ def add_table(doc, rows, number=0, breaks=()):
             tr_pr.append(OxmlElement("w:cantSplit"))
             if r == 0:
                 tr_pr.append(OxmlElement("w:tblHeader"))
+                if vertical:
+                    height = OxmlElement("w:trHeight")
+                    height.set(qn("w:val"), str(int(3.2 / 2.54 * 1440)))
+                    height.set(qn("w:hRule"), "atLeast")
+                    tr_pr.append(height)
             for c in range(cols):
                 text = cells[c] if c < len(cells) else ""
                 cell = row.cells[c]
@@ -154,6 +207,14 @@ def add_table(doc, rows, number=0, breaks=()):
                     WD_ALIGN_PARAGRAPH.CENTER if r == 0 or len(text) <= 3 else WD_ALIGN_PARAGRAPH.LEFT
                 )
                 add_inline(p, text, size=size, bold=(r == 0))
+                if vertical and r == 0 and c:
+                    tc_pr = cell._tc.get_or_add_tcPr()
+                    direction = OxmlElement("w:textDirection")
+                    direction.set(qn("w:val"), "btLr")
+                    tc_pr.append(direction)
+                    valign = OxmlElement("w:vAlign")
+                    valign.set(qn("w:val"), "center")
+                    tc_pr.append(valign)
         for c, col in enumerate(table.columns):
             col.width = widths[c]
 
@@ -170,13 +231,19 @@ def add_table(doc, rows, number=0, breaks=()):
             add_inline(p, f"Продолжение таблицы {number}")
         make_part(body[s - 1:e - 1])
     spacer = doc.add_paragraph()
-    spacer.paragraph_format.line_spacing = 1.0
+    # после таблицы – одна пустая строка основного текста
+    spacer.paragraph_format.line_spacing = 1.5 if FINAL else 1.0
     return starts
 
 
 def add_list_item(doc, marker, text):
     p = doc.add_paragraph()
     pf = p.paragraph_format
+    if FINAL:
+        # маркер с красной строки 1,25, следующие строки – от левого поля
+        add_inline(p, f"{marker} " if marker else "")
+        add_inline(p, text)
+        return
     pf.left_indent = Cm(1.25 + 0.75)
     pf.first_line_indent = Cm(-0.75)
     add_inline(p, f"{marker}\t" if marker else "")
@@ -184,19 +251,55 @@ def add_list_item(doc, marker, text):
     pf.tab_stops.add_tab_stop(Cm(1.25 + 0.75))
 
 
-def caption(doc, text, center):
+def caption(doc, text, center, space_before=False):
     p = doc.add_paragraph()
     pf = p.paragraph_format
     pf.first_line_indent = Cm(0)
     pf.alignment = WD_ALIGN_PARAGRAPH.CENTER if center else WD_ALIGN_PARAGRAPH.LEFT
     pf.keep_with_next = not center
     pf.line_spacing = 1.0
-    # до и после рисунка – одна пустая строка; подпись таблицы стоит вплотную к ней
+    # до и после рисунка – одна пустая строка; подпись таблицы стоит вплотную к ней,
+    # а от предыдущего текста отделяется пустой строкой (итоговый отчет)
     pf.space_after = Pt(LINE_PT) if center else Pt(0)
+    if space_before:
+        pf.space_before = Pt(LINE_PT)
     add_inline(p, text)
 
 
-def add_figure(doc, src_dir, path, text, number):
+def add_tc(paragraph, text, level=1):
+    """Скрытый элемент содержания (поле TC): попадает в TOC с ключом \\f."""
+    run = paragraph.add_run()
+    for tag, instr in (("begin", None), (None, f'TC "{text}" \\l {level}'), ("end", None)):
+        if tag:
+            el = OxmlElement("w:fldChar")
+            el.set(qn("w:fldCharType"), tag)
+        else:
+            el = OxmlElement("w:instrText")
+            el.set(qn("xml:space"), "preserve")
+            el.text = instr
+        run._r.append(el)
+
+
+def add_appendix(doc, letter, title):
+    """Приложение: с новой страницы, «ПРИЛОЖЕНИЕ А» в правом верхнем углу,
+    тематический заголовок по центру; в содержании – «Приложение А. Заголовок»."""
+    p = doc.add_paragraph()
+    pf = p.paragraph_format
+    pf.page_break_before = True
+    pf.first_line_indent = Cm(0)
+    pf.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    pf.keep_with_next = True
+    add_inline(p, f"ПРИЛОЖЕНИЕ {letter}")
+    add_tc(p, f"Приложение {letter}. {title}")
+    t = doc.add_paragraph()
+    tpf = t.paragraph_format
+    tpf.first_line_indent = Cm(0)
+    tpf.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    tpf.keep_with_next = True
+    add_inline(t, title)
+
+
+def add_figure(doc, src_dir, path, text, number, space_before=True):
     image = (src_dir / path).resolve()
     # ширина в сантиметрах задается в подписи: ![Подпись|9](путь)
     max_width = TEXT_WIDTH_CM
@@ -208,7 +311,7 @@ def add_figure(doc, src_dir, path, text, number):
     pf.first_line_indent = Cm(0)
     pf.alignment = WD_ALIGN_PARAGRAPH.CENTER
     pf.keep_with_next = True
-    pf.space_before = Pt(LINE_PT)
+    pf.space_before = Pt(LINE_PT) if space_before else Pt(0)
     pf.line_spacing = 1.0
     info = DocxImage.from_file(str(image))
     w, h = info.px_width, info.px_height
@@ -314,11 +417,14 @@ def add_toc(doc):
     h.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
     h.paragraph_format.first_line_indent = Cm(0)
     run = h.add_run("Содержание")
-    set_font(run, 14, bold=True)
+    set_font(run, 14, bold=not FINAL)
+    if FINAL:
+        h.paragraph_format.space_after = Pt(LINE_PT)
     p = doc.add_paragraph()
     p.paragraph_format.first_line_indent = Cm(0)
     run = p.add_run()
-    for tag, text in (("begin", None), (None, 'TOC \\o "1-2" \\h \\z \\u'), ("separate", None),
+    toc = 'TOC \\o "1-3" \\h \\z \\u \\f' if FINAL else 'TOC \\o "1-2" \\h \\z \\u'
+    for tag, text in (("begin", None), (None, toc), ("separate", None),
                       (None, None), ("end", None)):
         if tag:
             el = OxmlElement("w:fldChar")
@@ -343,7 +449,7 @@ def add_page_numbers(doc):
     first = doc.sections[0]
     section = doc.add_section(WD_SECTION.NEW_PAGE)
     for attr in ("page_width", "page_height", "left_margin", "right_margin", "top_margin",
-                 "bottom_margin"):
+                 "bottom_margin", "footer_distance"):
         setattr(section, attr, getattr(first, attr))
     section.footer.is_linked_to_previous = False
     footer = section.footer.paragraphs[0]
@@ -372,8 +478,11 @@ def convert(src: Path, dst: Path, breaks=None):
     lines = src.read_text(encoding="utf-8").splitlines()
     para: list[str] = []
     figures = tables = 0
+    appendix = ""  # буква приложения: рисунки в нем нумеруются «А.1», «А.2»
     i = 0
     prev_h1 = False
+    prev_heading = False
+    last = ""  # вид предыдущего блока: text, figure, table
     chapter = ""
 
     def flush():
@@ -389,17 +498,30 @@ def convert(src: Path, dst: Path, breaks=None):
             while j >= 0 and not lines[j].strip():
                 j -= 1
             prev_h1 = j >= 0 and bool(re.match(r"^#\s", lines[j].strip()))
+            prev_heading = j >= 0 and bool(re.match(r"^#{1,3}\s", lines[j].strip()))
 
         if not stripped:
             flush()
         elif m := re.match(r"^!\[(.*)\]\((.*)\)$", stripped):
             flush()
             figures += 1
-            add_figure(doc, src.parent, m.group(2), m.group(1), figures)
+            number = f"{appendix}.{figures}" if appendix else figures
+            # после подписи предыдущего рисунка пустая строка уже есть
+            add_figure(doc, src.parent, m.group(2), m.group(1), number,
+                       space_before=not (FINAL and last == "figure"))
+            last = "figure"
         elif m := re.match(r"^Таблица:\s*(.*)", stripped):
             flush()
             tables += 1
-            caption(doc, f"Таблица {tables} – {m.group(1)}", center=False)
+            caption(doc, f"Таблица {tables} – {m.group(1)}", center=False,
+                    space_before=FINAL and not prev_heading and last == "text")
+            last = "table"
+        elif FINAL and (m := re.match(r"^#\s+Приложение\s+(\S+)\.\s+(.*)", stripped)):
+            flush()
+            appendix, figures = m.group(1), 0
+            chapter = stripped
+            add_appendix(doc, appendix, m.group(2))
+            last = ""
         elif stripped.startswith("```"):
             flush()
             code = []
@@ -417,9 +539,13 @@ def convert(src: Path, dst: Path, breaks=None):
             if len(m.group(1)) == 1:
                 h.paragraph_format.page_break_before = not first_h1
                 first_h1 = False
-            elif prev_h1:
+            elif prev_h1 or (FINAL and prev_heading):
                 h.paragraph_format.space_before = Pt(0)
-            add_inline(h, m.group(2), bold=True)
+            elif FINAL and last in ("figure", "table"):
+                # после подписи рисунка или таблицы уже есть одна пустая строка
+                h.paragraph_format.space_before = Pt(LINE_PT)
+            add_inline(h, m.group(2), bold=not FINAL)
+            last = ""
         elif stripped.startswith("|"):
             flush()
             rows = []
@@ -443,7 +569,7 @@ def convert(src: Path, dst: Path, breaks=None):
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
             add_inline(p, " ".join(quote), size=12, italic=True)
             continue
-        elif m := re.match(r"^(-|\d+\.) (.*)", stripped):
+        elif m := re.match(r"^(-|\d+\.|\d+\)) (.*)", stripped):
             flush()
             text = m.group(2)
             # продолжение пункта на следующих строках с отступом
@@ -451,13 +577,15 @@ def convert(src: Path, dst: Path, breaks=None):
                 i += 1
                 text += " " + lines[i].strip()
             add_list_item(doc, "–" if m.group(1) == "-" else m.group(1), text)
-            if chapter.startswith("Список"):
+            if chapter.startswith("Список") and not FINAL:
                 # адреса источников при выравнивании по ширине дают большие пробелы
                 doc.paragraphs[-1].paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            last = "text"
         elif line.startswith("   ") and doc.paragraphs and not para:
             add_inline(doc.paragraphs[-1], " " + stripped)
         else:
             para.append(stripped)
+            last = "text"
         i += 1
     flush()
     doc.save(dst)

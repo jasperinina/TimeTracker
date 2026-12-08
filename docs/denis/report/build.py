@@ -37,6 +37,7 @@ REPORTS = {
         "student": "Закусилов",
         "title": md2docx.SUPERVISOR_MITYANINA,
         "diagrams": diagrams.ALL,
+        "final": True,  # оформление по требованиям кафедры к итоговому отчету
     },
     "anna": {
         "source": DOCS / "anna" / "drafts" / "report" / "report.md",
@@ -191,6 +192,7 @@ if __name__ == "__main__":
     report = REPORTS[name]
     SOURCE, TARGET = report["source"], report["target"]
     md2docx.STUDENT = report["student"]
+    md2docx.FINAL = report.get("final", False)
     md2docx.TITLE_PARAGRAPHS.update(report["title"])
     if "--no-diagrams" not in sys.argv:
         for fn in report["diagrams"]:
