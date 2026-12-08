@@ -1,0 +1,10 @@
+{
+  "resource_checks": 120,
+  "release_checks": 5,
+  "initial_checks": 40,
+  "tables": 13,
+  "local_links_valid": true,
+  "numeric_tables_match_sources": true,
+  "diary_and_existing_docx_pdf": "unchanged",
+  "errors": []
+}
