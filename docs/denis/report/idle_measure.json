@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-08T00:27:42",
+  "conditions": {
+    "os": "Windows",
+    "source": "GetLastInputInfo (WindowsIdleSource)",
+    "threshold_s": 30,
+    "poll_interval_s": 1,
+    "return": "программный сдвиг мыши SendInput (mouse_event) на 1 px",
+    "db": "временная"
+  },
+  "attempts": 8,
+  "checks": [
+    {
+      "attempt": 4,
+      "started": "2026-12-08T00:25:03",
+      "idle_at_signal_s": 31.0,
+      "delay_after_threshold_s": 1.0,
+      "detected": true,
+      "within_15s": true,
+      "return_detected": true,
+      "idle_interval_s": 31.0
+    },
+    {
+      "attempt": 5,
+      "started": "2026-12-08T00:25:37",
+      "idle_at_signal_s": 30.219,
+      "delay_after_threshold_s": 0.219,
+      "detected": true,
+      "within_15s": true,
+      "return_detected": true,
+      "idle_interval_s": 30.0
+    },
+    {
+      "attempt": 6,
+      "started": "2026-12-08T00:26:08",
+      "idle_at_signal_s": 30.234,
+      "delay_after_threshold_s": 0.234,
+      "detected": true,
+      "within_15s": true,
+      "return_detected": true,
+      "idle_interval_s": 30.0
+    },
+    {
+      "attempt": 7,
+      "started": "2026-12-08T00:26:39",
+      "idle_at_signal_s": 30.141,
+      "delay_after_threshold_s": 0.141,
+      "detected": true,
+      "within_15s": true,
+      "return_detected": true,
+      "idle_interval_s": 30.0
+    },
+    {
+      "attempt": 8,
+      "started": "2026-12-08T00:27:11",
+      "idle_at_signal_s": 30.141,
+      "delay_after_threshold_s": 0.141,
+      "detected": true,
+      "within_15s": true,
+      "return_detected": true,
+      "idle_interval_s": 30.0
+    }
+  ],
+  "skipped": [
+    {
+      "attempt": 1,
+      "reason": "ввод: простой 0.9 → 0.0 с"
+    },
+    {
+      "attempt": 2,
+      "reason": "ввод: простой 0.8 → 0.0 с"
+    },
+    {
+      "attempt": 3,
+      "reason": "ввод: простой 1.9 → 0.1 с"
+    }
+  ],
+  "passed": 5,
+  "of": 5,
+  "criterion": "не менее 4 из 5, задержка не более 15 с",
+  "ok": true,
+  "max_delay_s": 1.0
+}

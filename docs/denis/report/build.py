@@ -1,9 +1,11 @@
-"""Сборка промежуточного отчета: схемы draw.io -> PNG, Markdown -> docx, затем Word
+"""Сборка отчетов: схемы draw.io -> PNG, Markdown -> docx, затем Word
 находит переносы таблиц (для подписей «Продолжение таблицы N»), обновляет оглавление
-и сохраняет документ. PDF — только с флагом --pdf.
+и сохраняет документ. PDF — только с флагом --pdf. Word: на macOS через AppleScript,
+на Windows через COM (pywin32).
 
 Запуск из папки docs/denis/report (отчет не должен быть открыт в Word):
-    .venv/bin/python build.py                 # отчет Закусилова Д.
+    .venv/bin/python build.py                 # промежуточный отчет Закусилова Д.
+    .venv/bin/python build.py final           # итоговый отчет Закусилова Д. по практике
     .venv/bin/python build.py anna            # отчет Григорьевой А.
     .venv/bin/python build.py --no-diagrams   # без перерисовки схем
     .venv/bin/python build.py --no-word       # без Word: переносы и оглавление не обновляются
@@ -27,6 +29,13 @@ REPORTS = {
         "target": DOCS / "denis" / "ПрИ_401_Закусилов_Д_С_Промежуточный_отчет.docx",
         "student": "Закусилов",
         "title": md2docx.SUPERVISOR_NIKOLAEV,
+        "diagrams": diagrams.ALL,
+    },
+    "final": {
+        "source": DOCS / "denis" / "report" / "report_final.md",
+        "target": DOCS / "denis" / "ПрИ_401_Закусилов_Д_С_Отчет_по_практике.docx",
+        "student": "Закусилов",
+        "title": md2docx.SUPERVISOR_MITYANINA,
         "diagrams": diagrams.ALL,
     },
     "anna": {
@@ -80,6 +89,51 @@ end timeout
 """
 
 
+WIN = sys.platform == "win32"
+WD_ACTIVE_END_PAGE = 3  # WdInformation.wdActiveEndPageNumber
+WD_EXPORT_PDF = 17  # WdExportFormat.wdExportFormatPDF
+
+
+def win_word():
+    import win32com.client
+
+    word = win32com.client.DispatchEx("Word.Application")
+    word.Visible = False
+    word.DisplayAlerts = 0
+    return word
+
+
+def win_row_pages(docx: Path) -> list[list[int]]:
+    word = win_word()
+    try:
+        d = word.Documents.Open(str(docx.resolve()), False, True)
+        d.Repaginate()
+        out = []
+        for t in d.Tables:
+            out.append([int(r.Range.Information(WD_ACTIVE_END_PAGE)) for r in t.Rows])
+        d.Close(0)
+        return out
+    finally:
+        word.Quit()
+
+
+def win_finalize(docx: Path, with_pdf: bool) -> Path:
+    word = win_word()
+    try:
+        d = word.Documents.Open(str(docx.resolve()))
+        for _ in range(2):
+            d.Repaginate()
+            if d.TablesOfContents.Count:
+                d.TablesOfContents(1).Update()
+        d.Save()
+        if with_pdf:
+            d.ExportAsFixedFormat(str(docx.with_suffix(".pdf").resolve()), WD_EXPORT_PDF)
+        d.Close(0)
+    finally:
+        word.Quit()
+    return docx.with_suffix(".pdf") if with_pdf else docx
+
+
 def word_copy(docx: Path) -> Path:
     work = WORD_DIR / "tt_report.docx"
     shutil.copy(docx, work)
@@ -87,6 +141,8 @@ def word_copy(docx: Path) -> Path:
 
 
 def row_pages(docx: Path) -> list[list[int]]:
+    if WIN:
+        return win_row_pages(docx)
     work = word_copy(docx)
     out = subprocess.run(
         ["osascript", "-e", PAGES_SCRIPT.format(path=work, name=work.name)],
@@ -113,6 +169,8 @@ def find_breaks(docx: Path, parts, breaks: dict) -> bool:
 
 
 def finalize_in_word(docx: Path, with_pdf: bool = False) -> Path:
+    if WIN:
+        return win_finalize(docx, with_pdf)
     work = word_copy(docx)
     pdf = WORD_DIR / "tt_report.pdf"
     export = f'  save as d file name "{pdf}" file format format PDF\n' if with_pdf else ""
@@ -129,7 +187,8 @@ def finalize_in_word(docx: Path, with_pdf: bool = False) -> Path:
 
 
 if __name__ == "__main__":
-    report = REPORTS["anna" if "anna" in sys.argv else "denis"]
+    name = next((a for a in sys.argv[1:] if a in REPORTS), "denis")
+    report = REPORTS[name]
     SOURCE, TARGET = report["source"], report["target"]
     md2docx.STUDENT = report["student"]
     md2docx.TITLE_PARAGRAPHS.update(report["title"])

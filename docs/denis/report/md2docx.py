@@ -23,8 +23,9 @@ from docx.shared import Cm, Pt, RGBColor
 FONT = "Times New Roman"
 BODY_PT = 14
 TABLE_PT = 11
-WIDE_TABLE_PT = 9
-TEXT_WIDTH_CM = 21 - 3 - 1.5
+WIDE_TABLE_PT = 10  # не меньше 10 пт по требованиям кафедры
+TEXT_WIDTH_CM = 21 - 3 - 1
+LINE_PT = 21  # одна строка основного текста (14 пт × 1,5)
 
 INLINE = re.compile(r"(\*\*[^*]+\*\*|`[^`]+`)")
 LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
@@ -54,7 +55,7 @@ def setup_document():
     section = doc.sections[0]
     section.page_width, section.page_height = Cm(21), Cm(29.7)
     section.left_margin = Cm(3)
-    section.right_margin = Cm(1.5)
+    section.right_margin = Cm(1)
     section.top_margin = section.bottom_margin = Cm(2)
 
     normal = doc.styles["Normal"]
@@ -65,14 +66,16 @@ def setup_document():
     pf.space_before = pf.space_after = Pt(0)
     pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
 
-    for level, size in ((1, 16), (2, 14), (3, 14)):
+    for level, size in ((1, 14), (2, 14), (3, 14)):
         style = doc.styles[f"Heading {level}"]
         set_font(style, size, bold=True, italic=False)
         hpf = style.paragraph_format
         hpf.first_line_indent = Cm(1.25) if level > 1 else Cm(0)
         hpf.alignment = WD_ALIGN_PARAGRAPH.CENTER if level == 1 else WD_ALIGN_PARAGRAPH.LEFT
-        hpf.space_before = Pt(12)
-        hpf.space_after = Pt(6)
+        # между заголовком главы, параграфа и текстом – одна пустая строка
+        hpf.space_before = Pt(0 if level == 1 else LINE_PT)
+        hpf.space_after = Pt(LINE_PT)
+        hpf.line_spacing = 1.0
         hpf.keep_with_next = True
     return doc
 
@@ -187,7 +190,9 @@ def caption(doc, text, center):
     pf.first_line_indent = Cm(0)
     pf.alignment = WD_ALIGN_PARAGRAPH.CENTER if center else WD_ALIGN_PARAGRAPH.LEFT
     pf.keep_with_next = not center
-    pf.space_after = Pt(6) if center else Pt(0)
+    pf.line_spacing = 1.0
+    # до и после рисунка – одна пустая строка; подпись таблицы стоит вплотную к ней
+    pf.space_after = Pt(LINE_PT) if center else Pt(0)
     add_inline(p, text)
 
 
@@ -203,7 +208,8 @@ def add_figure(doc, src_dir, path, text, number):
     pf.first_line_indent = Cm(0)
     pf.alignment = WD_ALIGN_PARAGRAPH.CENTER
     pf.keep_with_next = True
-    pf.space_before = Pt(6)
+    pf.space_before = Pt(LINE_PT)
+    pf.line_spacing = 1.0
     info = DocxImage.from_file(str(image))
     w, h = info.px_width, info.px_height
     width = min(max_width, w / 96 * 2.54)
@@ -245,6 +251,15 @@ SUPERVISOR_NIKOLAEV = {
     "Мельников Андрей Витальевич": "Николаев И. Е.",
     "д.т.н., профессор кафедры ИТиЭИ": "______________________________________",
 }
+# итоговый отчет по практике: по указанию кафедры руководитель от университета у всех
+# групп ПрИ-4 – Митянина А. В.; вид практики – как в образце кафедры
+SUPERVISOR_MITYANINA = {
+    "ОТЧЕТ": "ОТЧЕТ",
+    "Производственной практике \n(Технологической (проектно-технологической) практике":
+        "Производственная практика\n(Технологическая (проектно-технологическая) практика)",
+    "Мельников Андрей Витальевич": "Митянина Анастасия Владимировна",
+    "д.т.н., профессор кафедры ИТиЭИ": "к.ф.-м.н., доцент кафедры ИТиЭИ",
+}
 
 
 def add_title_page(doc):
@@ -256,7 +271,7 @@ def add_title_page(doc):
 
     style = doc.styles.add_style("Титульный лист", WD_STYLE_TYPE.PARAGRAPH)
     style.base_style = None
-    set_font(style, 12)
+    set_font(style, 12)  # при 14 пт титул шаблона не помещается на одну страницу
     spf = style.paragraph_format
     spf.line_spacing = 1.0
     spf.first_line_indent = Cm(0)
@@ -299,7 +314,7 @@ def add_toc(doc):
     h.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
     h.paragraph_format.first_line_indent = Cm(0)
     run = h.add_run("Содержание")
-    set_font(run, 16, bold=True)
+    set_font(run, 14, bold=True)
     p = doc.add_paragraph()
     p.paragraph_format.first_line_indent = Cm(0)
     run = p.add_run()
@@ -321,7 +336,17 @@ def add_toc(doc):
 
 
 def add_page_numbers(doc):
-    footer = doc.sections[0].footer.paragraphs[0]
+    """Номера страниц внизу по центру. Титул и содержание – первый раздел без номера,
+    счет страниц идет с титульного листа."""
+    from docx.enum.section import WD_SECTION
+
+    first = doc.sections[0]
+    section = doc.add_section(WD_SECTION.NEW_PAGE)
+    for attr in ("page_width", "page_height", "left_margin", "right_margin", "top_margin",
+                 "bottom_margin"):
+        setattr(section, attr, getattr(first, attr))
+    section.footer.is_linked_to_previous = False
+    footer = section.footer.paragraphs[0]
     footer.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
     footer.paragraph_format.first_line_indent = Cm(0)
     run = footer.add_run()
@@ -333,8 +358,7 @@ def add_page_numbers(doc):
             el = OxmlElement("w:instrText")
             el.text = text
         run._r.append(el)
-    set_font(run, 12)
-    doc.sections[0].different_first_page_header_footer = True
+    set_font(run, 14)
 
 
 def convert(src: Path, dst: Path, breaks=None):
@@ -349,6 +373,8 @@ def convert(src: Path, dst: Path, breaks=None):
     para: list[str] = []
     figures = tables = 0
     i = 0
+    prev_h1 = False
+    chapter = ""
 
     def flush():
         if para:
@@ -358,6 +384,11 @@ def convert(src: Path, dst: Path, breaks=None):
     while i < len(lines):
         line = lines[i].rstrip()
         stripped = line.strip()
+        if stripped:
+            j = i - 1
+            while j >= 0 and not lines[j].strip():
+                j -= 1
+            prev_h1 = j >= 0 and bool(re.match(r"^#\s", lines[j].strip()))
 
         if not stripped:
             flush()
@@ -380,9 +411,14 @@ def convert(src: Path, dst: Path, breaks=None):
         elif m := re.match(r"^(#{1,3})\s+(.*)", stripped):
             flush()
             h = doc.add_heading(level=len(m.group(1)))
-            # каждый раздел с новой страницы
             if len(m.group(1)) == 1:
-                h.paragraph_format.page_break_before = True
+                chapter = m.group(2)
+            # каждый раздел с новой страницы (первый уже начинается с новой секции)
+            if len(m.group(1)) == 1:
+                h.paragraph_format.page_break_before = not first_h1
+                first_h1 = False
+            elif prev_h1:
+                h.paragraph_format.space_before = Pt(0)
             add_inline(h, m.group(2), bold=True)
         elif stripped.startswith("|"):
             flush()
@@ -415,6 +451,9 @@ def convert(src: Path, dst: Path, breaks=None):
                 i += 1
                 text += " " + lines[i].strip()
             add_list_item(doc, "–" if m.group(1) == "-" else m.group(1), text)
+            if chapter.startswith("Список"):
+                # адреса источников при выравнивании по ширине дают большие пробелы
+                doc.paragraphs[-1].paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
         elif line.startswith("   ") and doc.paragraphs and not para:
             add_inline(doc.paragraphs[-1], " " + stripped)
         else:
