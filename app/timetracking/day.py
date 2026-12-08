@@ -1,17 +1,21 @@
-"""Сводка дня для раздела «Сегодня» и трея (П2 · 09): учтено, оценки, пропуски,
-итоги по проектам и задачам, отрезки для шкалы дня.
+"""Сводка дня для раздела «Сегодня» и трея (П2 · 09): учтено, оценки, спорное,
+пропуски, итоги по проектам и задачам, отрезки для шкалы дня.
+
+Спорное — части записей, попавшие в интервал бездействия без ответа (ФТ-9).
+Оно не входит в «Учтено» и в итоги по проектам, пока пользователь не ответит.
 
 День — календарные сутки в часовом поясе пользователя; границы переводятся в UTC.
 """
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, tzinfo
 
 from sqlalchemy.orm import sessionmaker
 
 from app.timetracking.clock import Clock
 from app.timetracking.entries import EntryService
+from app.timetracking.idle import IdleInfo, IdleService
 from app.timetracking.intervals import Period, day_period
 
 # Продуктовое предположение: перерыв между записями от 10 минут считается пропуском,
@@ -33,6 +37,7 @@ class Segment:
     color: str = ""
     is_estimate: bool = False
     is_running: bool = False
+    idle_id: int | None = None  # спорная часть записи: номер интервала бездействия
 
     @property
     def seconds(self) -> float:
@@ -41,6 +46,10 @@ class Segment:
     @property
     def is_gap(self) -> bool:
         return self.entry_id is None
+
+    @property
+    def is_disputed(self) -> bool:
+        return self.idle_id is not None
 
 
 @dataclass(frozen=True)
@@ -56,8 +65,10 @@ class ProjectDayTotal:
 class DaySummary:
     day: date
     period: Period
-    segments: list[Segment] = field(default_factory=list)  # записи по времени
+    segments: list[Segment] = field(default_factory=list)  # учтенные части записей
     gaps: list[Segment] = field(default_factory=list)
+    disputed: list[Segment] = field(default_factory=list)  # спорные части записей
+    idle: list[IdleInfo] = field(default_factory=list)  # спорные интервалы дня
     projects: list[ProjectDayTotal] = field(default_factory=list)
     task_seconds: dict[int, float] = field(default_factory=dict)
 
@@ -70,21 +81,26 @@ class DaySummary:
         return sum(s.seconds for s in self.segments if s.is_estimate)
 
     @property
+    def disputed_seconds(self) -> float:
+        return sum(s.seconds for s in self.disputed)
+
+    @property
     def gap_seconds(self) -> float:
         return sum(g.seconds for g in self.gaps)
 
     @property
     def first_start(self) -> datetime | None:
-        return self.segments[0].started_at if self.segments else None
+        return min((s.started_at for s in self.segments + self.disputed), default=None)
 
     @property
     def last_end(self) -> datetime | None:
-        return max((s.ended_at for s in self.segments), default=None)
+        return max((s.ended_at for s in self.segments + self.disputed), default=None)
 
 
 class DayService:
     def __init__(self, session_factory: sessionmaker, clock: Clock) -> None:
         self._entries = EntryService(session_factory, clock)
+        self._idle = IdleService(session_factory, clock)
         self._clock = clock
 
     def summary(self, day: date, tz: tzinfo) -> DaySummary:
@@ -111,14 +127,49 @@ class DayService:
                     is_running=entry.ended_at is None,
                 )
             )
+        idle = self._idle.pending(period)
+        segments, disputed = split_disputed(segments, idle, now)
         return DaySummary(
             day=day,
             period=period,
             segments=segments,
-            gaps=find_gaps(segments),
+            gaps=find_gaps(segments + disputed),
+            disputed=disputed,
+            idle=idle,
             projects=project_totals(segments),
             task_seconds=task_totals(segments),
         )
+
+
+def split_disputed(
+    segments: list[Segment], idle: list[IdleInfo], now: datetime
+) -> tuple[list[Segment], list[Segment]]:
+    """Делит отрезки записей на учтенные и спорные (попавшие в интервалы без ответа)."""
+    kept: list[Segment] = []
+    disputed: list[Segment] = []
+    for segment in segments:
+        pieces = [segment]
+        for period in idle:
+            start, end = period.started_at, period.end_or(now)
+            rest = []
+            for piece in pieces:
+                x, y = max(start, piece.started_at), min(end, piece.ended_at)
+                if x >= y:
+                    rest.append(piece)
+                    continue
+                if piece.started_at < x:
+                    rest.append(replace(piece, ended_at=x, is_running=False))
+                running = piece.is_running and y == piece.ended_at
+                disputed.append(
+                    replace(piece, started_at=x, ended_at=y, idle_id=period.id, is_running=running)
+                )
+                if y < piece.ended_at:
+                    rest.append(replace(piece, started_at=y))
+            pieces = rest
+        kept.extend(pieces)
+    kept.sort(key=lambda s: s.started_at)
+    disputed.sort(key=lambda s: s.started_at)
+    return kept, disputed
 
 
 def find_gaps(segments: list[Segment], min_seconds: float = GAP_MIN_SECONDS) -> list[Segment]:

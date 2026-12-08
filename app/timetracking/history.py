@@ -70,6 +70,7 @@ class DayReview:
     rows: list[EntryRow] = field(default_factory=list)
     segments: list[Segment] = field(default_factory=list)  # записи на шкале, обрезаны днем
     gaps: list[Segment] = field(default_factory=list)
+    disputed: list[Segment] = field(default_factory=list)  # спорное: бездействие без ответа
 
     @property
     def tracked_seconds(self) -> float:
@@ -184,8 +185,9 @@ class HistoryService:
         review = DayReview(day, DayStatus.EMPTY, confirmed_at, rows, summary.segments,
                            summary.gaps)  # fmt: skip
         return DayReview(
-            day, self._status(review), confirmed_at, rows, summary.segments, summary.gaps
-        )
+            day, self._status(review), confirmed_at, rows, summary.segments, summary.gaps,
+            summary.disputed,
+        )  # fmt: skip
 
     def week(self, any_day: date) -> WeekReview:
         start = week_start(any_day)

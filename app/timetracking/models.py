@@ -104,3 +104,48 @@ class HistoryChange(Base):
     after: Mapped[dict | None] = mapped_column(JSON)
     reason: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+
+
+class IdleResolution(StrEnum):
+    """Ответ на вопрос «Вас не было N минут» (ФТ-9, гипотеза H02)."""
+
+    WORK = "work"  # «Это была работа» — интервал учитывается целиком
+    BREAK = "break"  # «Перерыв» — интервал исключается из учета
+    PARTIAL = "partial"  # «Частично» — учитывается начало, остаток исключается
+    OTHER_TASK = "other_task"  # «Другая задача» — интервал переназначен
+    AUTO_PAUSE = "auto_pause"  # режим «автопауза»: таймер встал сам, вопроса не было
+
+
+class IdlePeriod(Base):
+    """Интервал без ввода с клавиатуры и мыши, пока шел таймер (ФТ-8).
+
+    В режиме «спрашивать» интервал сначала спорный (resolution не задан): записи
+    учета не меняются, но в итоге дня это время показывается как «Спорное», а не как
+    учтенное. Ответ пользователя меняет записи и сохраняется здесь — это журнал
+    решений по бездействию. ended_at не задан, пока пользователь не вернулся."""
+
+    __tablename__ = "idle_period"
+    __table_args__ = (
+        CheckConstraint("ended_at IS NULL OR ended_at > started_at", name="ends_after_start"),
+        Index("ix_idle_period_started_at", "started_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime)  # последний ввод перед уходом
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime)  # первый ввод после
+    # задача, по которой шел таймер; без внешнего ключа: задачу могли удалить
+    task_id: Mapped[int | None]
+    resolution: Mapped[IdleResolution | None] = mapped_column(str_enum_column(IdleResolution))
+    # «Частично»: до какого момента была работа; «Другая задача»: до какого момента
+    # интервал переназначен (остаток остается у прежней задачи)
+    split_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    target_task_id: Mapped[int | None]  # «Другая задача»
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    @property
+    def is_pending(self) -> bool:
+        return self.resolution is None
+
+    def end_or(self, now: datetime) -> datetime:
+        return self.ended_at or now

@@ -1,5 +1,6 @@
 """Шкала дня (П2 · 09): записи цветом проекта, оценки — светлее с пунктиром,
-пропуски — пунктирной рамкой. Часы подписаны под шкалой."""
+спорное (бездействие без ответа) — цветом data/disputed, пропуски — пунктирной
+рамкой. Часы подписаны под шкалой."""
 
 from datetime import datetime, timedelta, tzinfo
 
@@ -34,6 +35,8 @@ def segment_tooltip(segment: Segment, tz: tzinfo | None) -> str:
     span = f"{segment.started_at.astimezone(tz):%H:%M}–{segment.ended_at.astimezone(tz):%H:%M}"
     if segment.is_gap:
         return f"{span} · пропуск, нет записи"
+    if segment.is_disputed:
+        return f"{span} · {segment.task_name} · спорное: бездействие без ответа"
     estimate = " · оценка" if segment.is_estimate else ""
     return f"{span} · {segment.task_name} ({segment.project_name}){estimate}"
 
@@ -117,6 +120,11 @@ class DayTimeline(QWidget):
                 pen = QPen(QColor(t.color("border/strong")), 1, Qt.PenStyle.DashLine)
                 painter.setPen(pen)
                 painter.setBrush(Qt.BrushStyle.NoBrush)
+            elif segment.is_disputed:
+                color = QColor(t.color("data/disputed"))
+                color.setAlphaF(0.55)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(color)
             else:
                 color = QColor(t.color(f"project/{segment.color}"))
                 if segment.is_estimate:

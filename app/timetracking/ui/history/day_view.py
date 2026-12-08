@@ -288,7 +288,7 @@ class DayView(QWidget):
             return
 
         day_start = day_period(review.day, tz).start
-        self.timeline.set_day(day_start, review.segments + review.gaps, tz)
+        self.timeline.set_day(day_start, review.segments + review.disputed + review.gaps, tz)
         totals = f"Итого {format_duration(review.tracked_seconds)}"
         if review.estimate_seconds:
             totals += f" · оценка {format_duration(review.estimate_seconds)}"

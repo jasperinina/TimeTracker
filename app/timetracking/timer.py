@@ -130,6 +130,31 @@ class TimerService:
         self._emit("timer_paused", self._task_id)
         return self.status()
 
+    def pause_idle(self, at: datetime) -> TimerStatus:
+        """Автопауза при бездействии (ФТ-8): запись закрывается в момент последнего
+        ввода. Если ввода не было с начала записи, запись удаляется — учитывать нечего."""
+        self._require(TimerState.RUNNING, "Таймер не запущен")
+        with self._session_factory.begin() as session:
+            entry = session.get(TimeEntry, self._entry_id)
+            moment = min(at, self._clock.now())
+            if entry is not None:
+                moment = max(moment, entry.started_at)
+            self._close(session, moment, explicit=False)
+        self._state, self._entry_id = TimerState.PAUSED, None
+        self._emit("timer_paused", self._task_id)
+        return self.status()
+
+    def sync(self) -> TimerStatus:
+        """Перечитать открытую запись: ответ о бездействии мог разделить ее на две."""
+        if self._state is TimerState.RUNNING:
+            with self._session_factory() as session:
+                entry = session.scalar(select(TimeEntry).where(TimeEntry.ended_at.is_(None)))
+            if entry is None:
+                self._state, self._entry_id = TimerState.PAUSED, None
+            else:
+                self._task_id, self._entry_id = entry.task_id, entry.id
+        return self.status()
+
     def resume(self) -> TimerStatus:
         self._require(TimerState.PAUSED, "Таймер не на паузе")
         now = self._clock.now()

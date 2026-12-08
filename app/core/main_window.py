@@ -34,6 +34,7 @@ from app.timetracking.timer import TimerState
 from app.timetracking.ui.controller import TimerController
 from app.timetracking.ui.history.actions import HistoryActions
 from app.timetracking.ui.history.page import HistoryPage
+from app.timetracking.ui.idle_dialog import IdleActions
 from app.timetracking.ui.long_timer import LongTimerWatcher
 from app.timetracking.ui.projects.section import ProjectsSection
 from app.timetracking.ui.timer_card import TimerCard
@@ -80,11 +81,24 @@ class MainWindow(QMainWindow):
 
         self.timetracking = TimeTracking(session_factory, clock, timer_events)
         self.timer_controller = TimerController(
-            self.timetracking.timer, self.timetracking.clock, self
+            self.timetracking.timer,
+            self.timetracking.clock,
+            self,
+            idle=self.timetracking.idle,
+            idle_source=self.timetracking.idle_source,
         )
         self.timer_card = TimerCard(self.timer_controller)
         # действия с историей общие для «Истории» и «Сегодня»
         self.history_actions = HistoryActions(self.timetracking, lambda: self)
+        # бездействие: вопрос «Вас не было N минут» и уведомление после автопаузы
+        self.idle_actions = IdleActions(
+            self.timetracking,
+            self.timer_controller,
+            lambda: self,
+            show_toast=self.show_toast,
+            bring_to_front=self.show_and_raise,
+            parent=self,
+        )
 
         self.sidebar = Sidebar(SECTIONS, self.timer_card)
         self.pages = QStackedWidget(objectName="Pages")
@@ -194,7 +208,10 @@ class MainWindow(QMainWindow):
             return self.projects
         if section.key == "today":
             self.today = TodayPage(
-                self.timetracking, self.timer_controller, actions=self.history_actions
+                self.timetracking,
+                self.timer_controller,
+                actions=self.history_actions,
+                idle=self.idle_actions,
             )
             return self.today
         if section.key == "history":

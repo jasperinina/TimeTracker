@@ -1,12 +1,11 @@
 """Раздел «Сегодня» (П2 · 09, первый этап).
 
-Есть: итоги дня (учтено, восстановлено, пропуски), шкала дня, суммы по проектам
-и список «Требуют решения» с пропусками между записями.
+Есть: итоги дня (учтено, восстановлено, спорное, пропуски), шкала дня, суммы
+по проектам и список «Требуют решения»: спорные интервалы бездействия («Разобрать» —
+вопрос П2 · 04) и пропуски между записями.
 
 «Добавить запись» и «Восстановить» у пропуска открывают диалоги раздела «История»
 (общие действия HistoryActions), «Подтвердить день» — в «Истории».
-
-Второй этап (нужен сбор активности): спорные интервалы бездействия и «Разобрать».
 """
 
 from datetime import datetime, tzinfo
@@ -14,13 +13,14 @@ from datetime import datetime, tzinfo
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
 
-from app.core.ui.controls import Button, Card, Note, ProgressBar
+from app.core.ui.controls import Button, Card, ProgressBar
 from app.core.ui.icons import pixmap
 from app.core.ui.theme import theme
 from app.core.ui.widgets import Page, StatusPill, text
 from app.timetracking.day import DaySummary, Segment
 from app.timetracking.formatting import day_title as format_day_title
 from app.timetracking.formatting import format_duration
+from app.timetracking.idle import IdleInfo
 from app.timetracking.module import TimeTracking
 from app.timetracking.timer import TimerState
 from app.timetracking.ui.controller import TimerController
@@ -40,6 +40,14 @@ def tracked_caption(summary: DaySummary, tz: tzinfo | None) -> str:
     first = summary.first_start.astimezone(tz)
     last = summary.last_end.astimezone(tz)
     return f"с {first:%H:%M} до {last:%H:%M}"
+
+
+def idle_item_title(info: IdleInfo, now: datetime, tz: tzinfo | None) -> str:
+    start = info.started_at.astimezone(tz)
+    if info.ended_at is None:
+        return f"с {start:%H:%M} · нет ввода {format_duration(info.seconds(now))}"
+    end = info.ended_at.astimezone(tz)
+    return f"{start:%H:%M}–{end:%H:%M} · бездействие {format_duration(info.seconds(now))}"
 
 
 def gap_title(gap: Segment, tz: tzinfo | None) -> str:
@@ -69,13 +77,22 @@ class Kpi(QFrame):
 
 class TodayPage(Page):
     def __init__(
-        self, tt: TimeTracking, controller: TimerController, tz=None, actions=None, parent=None
+        self,
+        tt: TimeTracking,
+        controller: TimerController,
+        tz=None,
+        actions=None,
+        idle=None,
+        parent=None,
     ):
         super().__init__("Сегодня", " ", parent)
         self._tt = tt
         self._controller = controller
         self._tz = tz or tt.tz
         self._actions = actions  # HistoryActions: добавить запись, восстановить пропуск
+        self._idle = idle  # IdleActions: вопрос о спорном интервале
+        if idle is not None:
+            idle.changed.connect(self.refresh)
         self.summary: DaySummary | None = None
 
         if actions is not None:
@@ -117,6 +134,7 @@ class TodayPage(Page):
         for label, token, dashed in (
             ("Измерено", "project/indigo", False),
             ("Восстановлено", "bg/brand-muted", True),
+            ("Спорное", "data/disputed", False),
             ("Пропуск", None, True),
         ):
             head.addWidget(legend(label, token, dashed))
@@ -151,14 +169,12 @@ class TodayPage(Page):
         self.decisions_box = QVBoxLayout()
         self.decisions_box.setSpacing(8)
         card.body.addLayout(self.decisions_box)
-        self.decisions_empty = text("Пропусков между записями нет", "body-secondary")
+        self.decisions_empty = text(
+            "Спорных интервалов и пропусков между записями нет", "body-secondary"
+        )
+        self.decisions_empty.setWordWrap(True)
         card.body.addWidget(self.decisions_empty)
         card.body.addStretch(1)
-        card.body.addWidget(
-            Note(
-                "Спорные интервалы бездействия появятся здесь, когда будет включён сбор активности."
-            )
-        )
         return card
 
     # --- данные ---
@@ -186,11 +202,17 @@ class TodayPage(Page):
             format_duration(estimate) if estimate else "—",
             "помечено как оценка" if estimate else "оценок нет",
         )
-        self.kpi_disputed.set("—", "нужен сбор активности")
+        disputed = summary.disputed_seconds
+        self.kpi_disputed.set(
+            format_duration(disputed) if disputed else "—",
+            "бездействие без ответа" if disputed else "нет",
+        )
         gaps = summary.gap_seconds
         self.kpi_gaps.set(format_duration(gaps) if gaps else "—", "нет записи" if gaps else "нет")
 
-        self.timeline.set_day(summary.period.start, summary.segments + summary.gaps, tz)
+        self.timeline.set_day(
+            summary.period.start, summary.segments + summary.disputed + summary.gaps, tz
+        )
         self._render_projects(summary)
         self._render_decisions(summary, tz)
 
@@ -224,12 +246,43 @@ class TodayPage(Page):
 
     def _render_decisions(self, summary: DaySummary, tz: tzinfo | None) -> None:
         _clear(self.decisions_box)
+        now = self._controller.now()
+        for info in summary.idle:
+            self.decisions_box.addWidget(self._idle_item(info, now, tz))
         for gap in summary.gaps:
             self.decisions_box.addWidget(self._gap_item(gap, tz, summary.day))
-        count = len(summary.gaps)
+        count = len(summary.gaps) + len(summary.idle)
         self.decisions_count.set_state(str(count), "warning")
         self.decisions_count.setVisible(count > 0)
         self.decisions_empty.setVisible(count == 0)
+
+    def _idle_item(self, info: IdleInfo, now: datetime, tz: tzinfo | None) -> QFrame:
+        item = QFrame(objectName="Kpi")
+        layout = QHBoxLayout(item)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(12)
+        icon = QLabel()
+        icon.setFixedSize(16, 16)
+        icon.setPixmap(pixmap("alert-triangle", theme().color("icon/warning"), 16))
+        layout.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
+        texts = QVBoxLayout()
+        texts.setSpacing(2)
+        texts.addWidget(text(idle_item_title(info, now, tz), "body-medium"))
+        waiting = info.ended_at is None
+        hint = text(
+            f"«{info.task_name}» · ответ — когда вернётесь"
+            if waiting
+            else f"«{info.task_name}» · не входит в учтённое, пока нет ответа",
+            "caption",
+        )
+        hint.setWordWrap(True)
+        texts.addWidget(hint)
+        layout.addLayout(texts, 1)
+        if self._idle is not None and not waiting:
+            review = Button("Разобрать", "secondary")
+            review.clicked.connect(lambda: self._idle.ask([info]))
+            layout.addWidget(review, 0, Qt.AlignmentFlag.AlignVCenter)
+        return item
 
     def _gap_item(self, gap: Segment, tz: tzinfo | None, day) -> QFrame:
         item = QFrame(objectName="Kpi")
