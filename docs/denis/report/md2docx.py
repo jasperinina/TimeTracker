@@ -165,7 +165,10 @@ def add_table(doc, rows, number=0, breaks=()):
             words = [w for cells in source if c < len(cells)
                      for w in LINK.sub(r"", cells[c]).replace("**", "").split()]
             longest = max((len(w) for w in words), default=1)
-            return longest * 0.19 * size / 11 + 0.45
+            # заголовок набран полужирным: его слова шире
+            bold = max((len(w) for w in LINK.sub(r"", header[c] if c < len(header) else "")
+                        .split()), default=1) if not (vertical and c) else 1
+            return max(longest * 0.19, bold * 0.215) * size / 11 + 0.45
         need = [word_cm(c) for c in range(cols)]
         for _ in range(cols):
             short = [c for c in range(cols) if cm[c] < need[c] - 1e-6]
@@ -218,7 +221,11 @@ def add_table(doc, rows, number=0, breaks=()):
         for c, col in enumerate(table.columns):
             col.width = widths[c]
 
-    cuts = [b for b in sorted(set(breaks)) if 1 < b <= len(body)]
+    # перенос после заголовка или первой строки: таблица целиком начинается с новой
+    # страницы, иначе внизу страницы осталась бы одна подпись с шапкой
+    if FINAL and any(b <= 2 for b in breaks) and doc.paragraphs:
+        doc.paragraphs[-1].paragraph_format.page_break_before = True
+    cuts = [b for b in sorted(set(breaks)) if 2 < b <= len(body)]
     starts = [1, *cuts]
     for i, s in enumerate(starts):
         e = starts[i + 1] if i + 1 < len(starts) else len(body) + 1
@@ -324,9 +331,11 @@ def add_figure(doc, src_dir, path, text, number, space_before=True):
 
 
 def add_code(doc, code_lines):
-    for code in code_lines:
+    for n, code in enumerate(code_lines):
         p = doc.add_paragraph()
         pf = p.paragraph_format
+        # листинг не разрывается между страницами, если помещается на одну
+        pf.keep_with_next = n < len(code_lines) - 1
         pf.first_line_indent = Cm(0)
         pf.left_indent = Cm(0.5)
         pf.line_spacing = 1.0
@@ -477,7 +486,7 @@ def convert(src: Path, dst: Path, breaks=None):
     first_h1 = True
     lines = src.read_text(encoding="utf-8").splitlines()
     para: list[str] = []
-    figures = tables = 0
+    figures = tables = listings = 0
     appendix = ""  # буква приложения: рисунки в нем нумеруются «А.1», «А.2»
     i = 0
     prev_h1 = False
@@ -516,6 +525,12 @@ def convert(src: Path, dst: Path, breaks=None):
             caption(doc, f"Таблица {tables} – {m.group(1)}", center=False,
                     space_before=FINAL and not prev_heading and last == "text")
             last = "table"
+        elif m := re.match(r"^Листинг:\s*(.*)", stripped):
+            flush()
+            listings += 1
+            caption(doc, f"Листинг {listings} – {m.group(1)}", center=False,
+                    space_before=FINAL and not prev_heading and last == "text")
+            last = "table"
         elif FINAL and (m := re.match(r"^#\s+Приложение\s+(\S+)\.\s+(.*)", stripped)):
             flush()
             appendix, figures = m.group(1), 0
@@ -530,6 +545,7 @@ def convert(src: Path, dst: Path, breaks=None):
                 code.append(lines[i].rstrip())
                 i += 1
             add_code(doc, code)
+            last = "figure"
         elif m := re.match(r"^(#{1,3})\s+(.*)", stripped):
             flush()
             h = doc.add_heading(level=len(m.group(1)))

@@ -164,18 +164,21 @@ def row_pages(docx: Path) -> list[list[int]]:
 
 
 def find_breaks(docx: Path, parts, breaks: dict) -> bool:
-    """Добавляет в breaks строки, с которых таблица переходит на новую страницу."""
-    added = False
+    """Добавляет в breaks строку, с которой таблица переходит на новую страницу.
+    Таблицы обрабатываются по порядку: разрыв в одной таблице сдвигает все следующие,
+    поэтому их прежние разрывы сбрасываются и находятся заново на следующем проходе."""
     pages = row_pages(docx)[TITLE_TABLES:]
     for (number, start), rows in zip(parts, pages):
         for j in range(1, len(rows)):  # rows[0] — заголовок части
             if rows[j] > rows[j - 1]:
                 logical = start + j - 1
-                if logical not in breaks.setdefault(number, set()):
-                    breaks[number].add(logical)
-                    added = True
-                break  # дальше строки сдвинутся, проверим на следующем проходе
-    return added
+                if logical in breaks.setdefault(number, set()):
+                    break
+                breaks[number].add(logical)
+                for later in [k for k in breaks if k > number]:
+                    del breaks[later]
+                return True
+    return False
 
 
 def finalize_in_word(docx: Path, with_pdf: bool = False) -> Path:
@@ -209,7 +212,7 @@ if __name__ == "__main__":
     breaks: dict[int, set[int]] = {}
     parts = convert(SOURCE, TARGET, breaks)
     if "--no-word" not in sys.argv:
-        for _ in range(6):
+        for _ in range(60):
             if not find_breaks(TARGET, parts, breaks):
                 break
             parts = convert(SOURCE, TARGET, breaks)

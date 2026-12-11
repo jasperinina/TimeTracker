@@ -1,0 +1,61 @@
+{
+  "normal": {
+    "cycles": 5,
+    "saved": 5,
+    "closed": 5,
+    "state_after": "stopped"
+  },
+  "crash": {
+    "cycles": 5,
+    "ok": 5,
+    "runs": [
+      {
+        "state": "unfinished",
+        "loss_s": 24.7,
+        "ok": true
+      },
+      {
+        "state": "unfinished",
+        "loss_s": 13.9,
+        "ok": true
+      },
+      {
+        "state": "unfinished",
+        "loss_s": 10.8,
+        "ok": true
+      },
+      {
+        "state": "unfinished",
+        "loss_s": 13.8,
+        "ok": true
+      },
+      {
+        "state": "unfinished",
+        "loss_s": 23.1,
+        "ok": true
+      }
+    ]
+  },
+  "sleep": {
+    "cycles": 5,
+    "ok": 5,
+    "freeze_s": 130
+  },
+  "precision": [
+    {
+      "db_s": 600.0,
+      "monotonic_s": 600.021,
+      "deviation_s": -0.021
+    },
+    {
+      "db_s": 600.0,
+      "monotonic_s": 600.021,
+      "deviation_s": -0.021
+    },
+    {
+      "db_s": 600.0,
+      "monotonic_s": 600.019,
+      "deviation_s": -0.019
+    }
+  ]
+}
