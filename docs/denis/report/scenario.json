@@ -1,0 +1,84 @@
+{
+  "went_idle": "11:05 (обнаружено в 11:15)",
+  "before": {
+    "entries": [
+      {
+        "id": 1,
+        "task": "Макет главной",
+        "start": "10:00",
+        "end": "идет",
+        "source": "timer"
+      }
+    ],
+    "totals": {
+      "tracked": "1 ч 5 мин",
+      "disputed": "23 мин"
+    }
+  },
+  "after": {
+    "entries": [
+      {
+        "id": 1,
+        "task": "Макет главной",
+        "start": "10:00",
+        "end": "11:20",
+        "source": "timer"
+      },
+      {
+        "id": 2,
+        "task": "Макет главной",
+        "start": "11:28",
+        "end": "идет",
+        "source": "timer"
+      }
+    ],
+    "totals": {
+      "tracked": "1 ч 20 мин",
+      "disputed": "0 мин"
+    }
+  },
+  "stopped": {
+    "entries": [
+      {
+        "id": 1,
+        "task": "Макет главной",
+        "start": "10:00",
+        "end": "11:20",
+        "source": "timer"
+      },
+      {
+        "id": 2,
+        "task": "Макет главной",
+        "start": "11:28",
+        "end": "12:30",
+        "source": "timer"
+      }
+    ],
+    "totals": {
+      "tracked": "2 ч 22 мин",
+      "disputed": "0 мин"
+    }
+  },
+  "reopened": {
+    "entries": [
+      {
+        "id": 1,
+        "task": "Макет главной",
+        "start": "10:00",
+        "end": "11:20",
+        "source": "timer"
+      },
+      {
+        "id": 2,
+        "task": "Макет главной",
+        "start": "11:28",
+        "end": "12:30",
+        "source": "timer"
+      }
+    ],
+    "totals": {
+      "tracked": "2 ч 22 мин",
+      "disputed": "0 мин"
+    }
+  }
+}

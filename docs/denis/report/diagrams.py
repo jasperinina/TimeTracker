@@ -274,7 +274,320 @@ def idle_activity():
     return d.save(OUT, "05_idle_activity")
 
 
-ALL = (journey_map, use_case, er_model, timer_states, idle_activity)
+LANE = "rounded=0;fillColor=#F5F5F5;strokeColor=#666666;verticalAlign=middle;fontStyle=1;horizontal=0;"
+LANE_BODY = "rounded=0;fillColor=none;strokeColor=#666666;"
+ACT = "rounded=1;arcSize=25;fillColor=#FFFFFF;strokeColor=#333333;"
+DOC = "shape=note;size=12;fillColor=#FFFFFF;strokeColor=#333333;"
+STORE = "shape=cylinder3;boundedLbl=1;size=8;fillColor=#FFFFFF;strokeColor=#333333;"
+
+
+def _lanes(d, names, width, heights, x0=20, y0=20, head=40):
+    ys, y = [], y0
+    for name, h in zip(names, heights):
+        d.node(name, x0, y, head, h, LANE)
+        d.node("", x0 + head, y, width, h, LANE_BODY)
+        ys.append(y)
+        y += h
+    return ys
+
+
+def process_asis():
+    """Существующий процесс учета времени в NormDev (до внедрения подсистемы)."""
+    d = Diagram("Существующий процесс учета")
+    ys = _lanes(d, ["Заказчик", "Исполнитель", "Руководитель"], 1180, [110, 230, 190])
+    task = d.node("Ставит задачу в чате клиента (Telegram)", 80, ys[0] + 25, 200, 60, ACT)
+    work = d.node("Работает над задачами нескольких клиентов, переключается в течение дня",
+                  80, ys[1] + 20, 200, 70, ACT)
+    chat = d.node("Переписка в чатах клиентов", 60, ys[1] + 140, 150, 50, DOC)
+    git = d.node("Коммиты в Git-репозиториях", 240, ys[1] + 140, 150, 50, DOC)
+    sheet_q = d.node("Записал часы в таблицу?", 340, ys[1] + 15, 200, 80,
+                     "rhombus;fillColor=#FFFFFF;strokeColor=#333333;")
+    sheet = d.node("Таблица часов исполнителя", 600, ys[1] + 30, 170, 50, DOC)
+    memory = d.node("По запросу восстанавливает часы по памяти, переписке и коммитам",
+                    830, ys[1] + 20, 230, 70, ACT)
+    collect = d.node("Собирает таблицы и ответы исполнителей, сверяет с перепиской",
+                     560, ys[2] + 30, 250, 70, ACT)
+    total = d.node("Сводит часы по проекту вручную", 870, ys[2] + 30, 180, 60, ACT)
+    report = d.node("Отчет заказчику о выполненных работах", 1030, ys[0] + 25, 180, 60, DOC)
+    est = d.node("Оценка себестоимости пакета и сроков похожих работ", 840, ys[2] + 115,
+                 240, 55, ACT)
+
+    lab = ARROW + LBL
+    d.edge(task, work, style=ARROW)
+    d.edge(work, sheet_q, style=ARROW)
+    d.edge(sheet_q, sheet, "да", lab)
+    d.edge(sheet_q, memory, "нет", lab + ORTHO + "exitX=0.5;exitY=0;entryX=0.5;entryY=0;",
+           points=[(440, ys[1] + 8), (945, ys[1] + 8)])
+    d.edge(work, chat, style=DEP + "exitX=0.25;exitY=1;entryX=0.5;entryY=0;")
+    d.edge(work, git, style=DEP + "exitX=0.75;exitY=1;entryX=0.5;entryY=0;")
+    d.edge(git, memory, "источники", DEP + LBL + ORTHO + "exitX=1;exitY=0.5;entryX=0.3;entryY=1;")
+    d.edge(chat, git, style=DEP)
+    d.edge(sheet, collect, style=ARROW + "exitX=0.5;exitY=1;entryX=0.5;entryY=0;")
+    d.edge(memory, collect, "ответ в чате", lab + ORTHO + "exitX=0.7;exitY=1;entryX=0.9;entryY=0;")
+    d.edge(collect, total, style=ARROW)
+    d.edge(total, report, style=ARROW + ORTHO + "exitX=1;exitY=0.3;entryX=0.7;entryY=1;")
+    d.edge(total, est, style=ARROW)
+    d.node("сплошная стрелка – порядок действий; пунктир – источники, по которым "
+           "восстанавливаются часы", 60, ys[2] + 200, 900, 24, TEXT.format("left"))
+    return d.save(OUT, "06_process_asis")
+
+
+def process_tobe():
+    """Процесс учета с подсистемой и граница текущей версии."""
+    d = Diagram("Процесс учета с подсистемой")
+    ys = _lanes(d, ["Исполнитель", "TimeTracker на компьютере исполнителя", "Руководитель"],
+                1180, [120, 220, 130])
+    start = d.node("Запускает таймер по задаче из окна или трея", 80, ys[0] + 25, 200, 70, ACT)
+    answer = d.node("Отвечает на вопрос о бездействии, исправляет пропуски", 330, ys[0] + 25,
+                    210, 70, ACT)
+    confirm = d.node("Подтверждает день или неделю", 590, ys[0] + 30, 180, 60, ACT)
+    send = d.node("Передает итоги недели руководителю (сейчас – вручную: снимок или "
+                  "выписка итогов)", 820, ys[0] + 20, 260, 80, ACT)
+    record = d.node("TimerService: запись time_entry, отметка активности раз в 30 с",
+                    80, ys[1] + 30, 220, 70, ACT)
+    idle = d.node("IdleService: спорные интервалы, применение ответов", 340, ys[1] + 30,
+                  210, 70, ACT)
+    db = d.node("Локальная база SQLite (файл в профиле пользователя)", 340, ys[1] + 135,
+                230, 70, STORE)
+    totals = d.node("DayService, HistoryService: итоги дня и недели по проектам и задачам",
+                    600, ys[1] + 30, 240, 70, ACT)
+    export = d.node("Отчет PDF / CSV с предпросмотром состава (следующий этап)",
+                    880, ys[1] + 60, 240, 70, PLANNED)
+    receive = d.node("Получает итоги исполнителя по проектам и задачам", 820, ys[2] + 30,
+                     260, 70, ACT)
+
+    lab = ARROW + LBL
+    d.edge(start, record, style=ARROW)
+    d.edge(record, idle, style=ARROW)
+    d.edge(idle, answer, "вопрос", lab + "exitX=0.5;exitY=0;entryX=0.5;entryY=1;")
+    d.edge(answer, confirm, style=ARROW)
+    d.edge(record, db, style=DEP + ORTHO + "exitX=0.5;exitY=1;entryX=0;entryY=0.5;")
+    d.edge(idle, db, style=DEP)
+    d.edge(db, totals, style=DEP + ORTHO + "exitX=1;exitY=0.5;entryX=0.5;entryY=1;")
+    d.edge(totals, confirm, style=ARROW + "exitX=0.3;exitY=0;entryX=0.5;entryY=1;")
+    d.edge(confirm, send, style=ARROW)
+    d.edge(send, receive, style=ARROW + "exitX=0.3;exitY=1;entryX=0.3;entryY=0;")
+    d.edge(totals, export, style=DEP + "exitX=1;exitY=0.7;entryX=0;entryY=0.5;")
+    d.edge(export, receive, style=DEP + "exitX=0.8;exitY=1;entryX=0.8;entryY=0;")
+    d.node("Граница текущей версии: учет индивидуальный, данные не покидают компьютер "
+           "исполнителя; общего сервера и автоматической передачи руководителю нет",
+           60, ys[2] + 140, 1100, 24, TEXT.format("left") + "fontStyle=2;")
+    return d.save(OUT, "07_process_tobe")
+
+
+def components():
+    """Диаграмма компонентов приложения и подсистемы учета времени."""
+    d = Diagram("Компоненты")
+    comp = COMP + "arcSize=6;"
+    pkg = GROUP + "align=left;spacingLeft=8;"
+    d.node("app/core – общая часть приложения", 20, 20, 340, 300, pkg)
+    main = d.node("<b>MainWindow</b><br>главное окно, боковое меню, значок в трее", 40, 60, 300,
+                  60, comp)
+    ui = d.node("<b>app/core/ui</b><br>тема, кнопки, поля, таблицы, диалоги", 40, 140, 300, 60,
+                comp)
+    events = d.node("<b>TimerEvents</b><br>сигналы таймера для других частей", 40, 220, 300,
+                    60, comp)
+
+    d.node("app/timetracking – подсистема учета времени", 400, 20, 700, 520, pkg)
+    d.node("Слой интерфейса (app/timetracking/ui)", 420, 55, 660, 175,
+           GROUP + "fillColor=#FFFFFF;align=left;spacingLeft=8;fontStyle=0;")
+    pages = d.node("<b>Разделы</b><br>«Сегодня», «История», «Проекты»", 440, 90, 200, 60, comp)
+    tray = d.node("<b>TrayPanel</b><br>панель трея", 660, 90, 170, 60, comp)
+    dialogs = d.node("<b>Диалоги</b><br>записи, бездействие, незавершенная сессия", 850,
+                     90, 210, 60, comp)
+    ctrl = d.node("<b>TimerController, IdleActions</b><br>тик 1 с, отметка активности 30 с, "
+                  "опрос простоя", 560, 165, 400, 50, comp)
+    d.node("Доменный слой (без Qt)", 420, 245, 660, 190,
+           GROUP + "fillColor=#FFFFFF;align=left;spacingLeft=8;fontStyle=0;")
+    module = d.node("<b>TimeTracking</b><br>сборка сервисов", 440, 280, 170, 55, comp)
+    services = d.node("<b>Сервисы</b><br>TimerService, EntryService, ProjectService, "
+                      "TaskService, DayService, HistoryService, IdleService", 630, 280, 430,
+                      55, comp)
+    util = d.node("<b>Функции и порты</b><br>intervals, overlaps, formatting,<br>errors, "
+                  "Clock, IdleSource", 790, 350, 270, 70, comp)
+    models = d.node("<b>Модели</b><br>TimeEntry, IdlePeriod, HistoryChange, DayConfirmation",
+                    440, 455, 330, 60, comp)
+
+    d.node("Хранилище", 20, 360, 340, 180, pkg)
+    orm = d.node("<b>SQLAlchemy 2.0</b> (ORM) и <b>Alembic</b><br>миграции 0001–0004", 40,
+                 395, 300, 55, comp)
+    db = d.node("Файл SQLite normdev.db", 90, 465, 200, 65, STORE)
+
+    d.node("Операционная система", 1140, 20, 220, 210, pkg)
+    gli = d.node("<b>GetLastInputInfo</b><br>(user32, Windows) – время последнего ввода",
+                 1155, 60, 190, 75, comp)
+    ioreg = d.node("<b>ioreg HIDIdleTime</b><br>(macOS)", 1155, 150, 190, 55, comp)
+
+    focus = d.node("<b>app/focus</b><br>цифровая концентрация (другая часть проекта)",
+                   1140, 380, 220, 70, OTHER)
+
+    dep = DEP + ORTHO
+    d.edge(main, pages, style=ARROW + "exitX=1;exitY=0.5;entryX=0;entryY=0.3;")
+    d.edge(pages, ui, style=dep + "exitX=0;exitY=0.7;entryX=1;entryY=0.5;")
+    d.edge(pages, ctrl, style=DEP)
+    d.edge(tray, ctrl, style=DEP)
+    d.edge(dialogs, ctrl, style=DEP)
+    d.edge(ctrl, services, style=DEP)
+    d.edge(ctrl, events, "сигналы", DEP + LBL + ORTHO + "exitX=0;exitY=0.5;entryX=1;entryY=0.5;")
+    d.edge(module, services, style=ARROW)
+    d.edge(services, util, style=DEP)
+    d.edge(services, models, style=DEP + ORTHO + "exitX=0.2;exitY=1;entryX=0.7;entryY=0;")
+    d.edge(models, orm, style=DEP + ORTHO + "exitX=0;exitY=0.5;entryX=1;entryY=0.5;")
+    d.edge(orm, db, style=DEP)
+    d.edge(util, gli, "ctypes", DEP + LBL + ORTHO + "exitX=1;exitY=0.5;entryX=0;entryY=0.5;")
+    d.edge(util, ioreg, style=DEP + ORTHO + "exitX=1;exitY=0.3;entryX=0;entryY=0.5;")
+    d.edge(events, focus, "подписка", DEP + LBL + ORTHO + "exitX=0.5;exitY=1;entryX=0;entryY=0.8;",
+           points=[(190, 340), (380, 340), (380, 560), (1110, 560), (1110, 436)])
+    d.node("сплошная стрелка – создает; пунктир – использует", 20, 575, 600, 24,
+           TEXT.format("left"))
+    return d.save(OUT, "08_components")
+
+
+def _cls(name, attrs, methods, stereotype=""):
+    head = (f"<i>«{stereotype}»</i><br>" if stereotype else "") + f"<b>{name}</b>"
+    body = "<br>".join(attrs)
+    meth = "<br>".join(methods)
+    parts = [f'<div style="text-align:center">{head}</div>']
+    if attrs:
+        parts.append("<hr>" + body)
+    if methods:
+        parts.append("<hr>" + meth)
+    return "".join(parts)
+
+
+def classes():
+    """Диаграмма классов основных сервисов подсистемы."""
+    d = Diagram("Классы сервисов")
+    box = ("rounded=0;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;"
+           "fillColor=#FFFFFF;strokeColor=#333333;")
+
+    def cls(name, attrs, methods, x, y, w, stereotype=""):
+        lines = len(attrs) + len(methods) + (1 if stereotype else 0)
+        h = 34 + 19 * lines + (10 if attrs else 0) + (10 if methods else 0)
+        return d.node(_cls(name, attrs, methods, stereotype), x, y, w, h, box)
+
+    ctrl = cls("TimerController (QObject)", ["status: TimerStatus"],
+               ["start(task_id), pause(), resume(), stop()", "poll_idle() – раз в 1 с",
+                "resolve_unfinished(ended_at)",
+                "сигналы: status_changed, tick, unfinished_detected,",
+                "idle_started, idle_returned, idle_auto_paused"], 30, 20, 420)
+    det = cls("IdleDetector", ["threshold_s: float"],
+              ["observe(now, idle_s) → WentIdle | CameBack", "reset()"], 600, 20, 340)
+    d.node("<b>TimeTracking</b> – сборка подсистемы: создает и хранит сервисы; общие "
+           "clock: Clock, tz, idle_source: IdleSource", 10, 230, 1000, 510,
+           GROUP + "align=left;spacingLeft=8;fontStyle=0;")
+    timer = cls("TimerService", ["state: TimerState", "_task_id, _entry_id"],
+                ["start(task_id, started_at=None)", "pause(at=None), resume()",
+                 "stop(at=None), pause_idle(at)", "heartbeat(active_at=None)",
+                 "mark_unfinished()", "resolve_unfinished(ended_at)", "sync()"], 30, 275, 290)
+    idle = cls("IdleService", [], ["settings(), save_settings(s)",
+               "went_idle(since, task_id, mode)", "came_back(period_id, back_at)",
+               "pending(period=None)", "resolve(period_id, resolution,",
+               "    split_at, target_task_id)", "_carve(a, b, now, task_id)"], 380, 275, 300)
+    entries = cls("EntryService", [], ["add(draft, resolution=None)",
+                  "update(entry_id, draft, resolution)", "preview(draft) → было / стало",
+                  "split(entry_id, at, task_id)", "delete(id) → EntrySnapshot",
+                  "restore(snapshot)", "in_period(period)"], 720, 275, 280)
+    history = cls("HistoryService", [], ["day(day) → DayReview", "week(day) → WeekReview",
+                  "confirm_day(day), confirm_week(day)", "unlock_day(day, reason)",
+                  "changes() – журнал правок"], 30, 575, 290)
+    day = cls("DayService", [], ["summary(day, tz) → DaySummary",
+              "(учтено, оценка, спорное, пропуски)"], 380, 575, 300)
+    proj = cls("ProjectService, TaskService", [], ["create, update, archive, complete",
+               "duplicate, delete, summaries", "search(query), recent()"], 720, 575, 280)
+
+    clock = cls("Clock", [], ["now() → datetime (UTC)"], 30, 800, 220, "interface")
+    sysclk = cls("SystemClock", [], [], 10, 940, 120)
+    fake = cls("FakeClock", [], ["set(t), advance(**delta)"], 140, 940, 190)
+    src = cls("IdleSource", [], ["idle_seconds() → float | None"], 400, 800, 260, "protocol")
+    win = cls("WindowsIdleSource", [], [], 360, 940, 160)
+    mac = cls("MacIdleSource", [], [], 530, 940, 130)
+    null = cls("NullIdleSource, FakeIdleSource", [], [], 360, 1010, 300)
+    errors = cls("TimeTrackingError", [], [], 740, 800, 240)
+    errs = d.node("<b>ValidationError</b> (field), <b>NotFoundError</b>,<br><b>OverlapError</b>, "
+                  "<b>DayLockedError</b>,<br><b>TimerStateError</b>", 720, 940, 280, 70,
+                  "rounded=0;fillColor=#FFFFFF;strokeColor=#333333;")
+
+    use = DEP
+    impl = "dashed=1;endArrow=block;endFill=0;endSize=12;"
+    inh = "endArrow=block;endFill=0;endSize=12;"
+    d.edge(ctrl, timer, style=use + "exitX=0.3;exitY=1;entryX=0.5;entryY=0;")
+    d.edge(ctrl, idle, style=use + "exitX=0.8;exitY=1;entryX=0.5;entryY=0;")
+    d.edge(ctrl, det, style=use)
+    d.edge(ctrl, src, "опрос простоя", use + LBL + ORTHO + "exitX=1;exitY=0.8;entryX=0.5;entryY=0;",
+           points=[(1030, 154), (1030, 770), (530, 770)])
+    d.edge(idle, timer, "sync()", use + LBL + "exitX=0;exitY=0.5;entryX=1;entryY=0.5;")
+    d.edge(timer, entries, "check_interval", use + LBL + ORTHO +
+           "exitX=0.5;exitY=1;entryX=0.5;entryY=1;", points=[(175, 552), (860, 552)])
+    d.edge(sysclk, clock, style=impl)
+    d.edge(fake, clock, style=impl)
+    d.edge(win, src, style=impl)
+    d.edge(mac, src, style=impl)
+    d.edge(null, src, style=impl + ORTHO + "exitX=0;exitY=0.5;entryX=0.1;entryY=1;",
+           points=[(345, 1028), (345, 910), (426, 910)])
+    d.edge(errs, errors, style=inh)
+    d.edge(style=use, src_pt=(140, 740), tgt_pt=(140, 800))
+    d.node("все сервисы получают время через Clock", 150, 752, 260, 24, TEXT.format("left"))
+    d.node("рамка – композиция (TimeTracking владеет сервисами); пустой треугольник – "
+           "наследование / реализация; пунктир – зависимость", 10, 1060, 1000, 24,
+           TEXT.format("left"))
+    return d.save(OUT, "09_classes")
+
+
+def idle_sequence():
+    """Диаграмма последовательности: обнаружение бездействия и ответ «Частично»."""
+    d = Diagram("Последовательность обработки бездействия")
+    names = ["Пользователь", "TimerController", "IdleSource", "IdleDetector", "IdleService",
+             "IdleActions,<br>диалоги", "SQLite"]
+    xs = [60, 200, 340, 480, 640, 820, 980]
+    top = 20
+    head = "rounded=0;fillColor=#FFFFFF;strokeColor=#333333;fontStyle=1;"
+    msg = ARROW + "verticalAlign=bottom;" + LBL
+    ret = RETURN + "verticalAlign=bottom;" + LBL
+    y = [100]
+
+    def call(a, b, text, style=msg, step=36):
+        d.edge(label=text, style=style, src_pt=(xs[a], y[0]), tgt_pt=(xs[b], y[0]))
+        y[0] += step
+
+    def note(text, x, w=300, h=26):
+        d.node(text, x, y[0] - 14, w, h,
+               "shape=note;size=10;fillColor=#FFFDE7;strokeColor=#999999;")
+        y[0] += h + 24
+
+    note("опрос раз в 1 с, пока идет учет; ввода нет с 11:05", xs[1] + 10, 330)
+    call(1, 2, "idle_seconds()")
+    call(2, 1, "600 с", ret)
+    call(1, 3, "observe(11:15, 600)")
+    call(3, 1, "WentIdle(since = 11:05)", ret)
+    call(1, 4, "went_idle(11:05, task_id, ASK)")
+    call(4, 6, "INSERT idle_period", step=48)
+    note("пользователь вернулся в 11:28", xs[0] + 10, 220)
+    call(1, 2, "idle_seconds()")
+    call(2, 1, "0 с", ret)
+    call(1, 3, "observe(11:28, 0)")
+    call(3, 1, "CameBack(back_at = 11:28)", ret)
+    call(1, 4, "came_back(period_id, 11:28)")
+    call(4, 6, "UPDATE ended_at")
+    call(1, 5, "сигнал idle_returned(info)")
+    call(5, 0, "«Вас не было 23 минуты»")
+    call(0, 5, "«Частично», работа до 11:20")
+    call(5, 4, "resolve(id, PARTIAL, 11:20)", step=48)
+    note("одна транзакция: при ошибке все изменения откатываются", xs[4] + 10, 340)
+    call(4, 6, "_carve: закрыть запись в 11:20")
+    call(4, 6, "новая запись с 11:28")
+    call(4, 6, "UPDATE resolution, resolved_at")
+    call(4, 1, "TimerService.sync()", ret)
+    call(5, 0, "итоги дня пересчитаны", ret)
+    bottom = y[0]
+    for name, x in zip(names, xs):
+        d.node(name, x - 65, top, 130, 44, head)
+        d.edge(style="dashed=1;endArrow=none;", src_pt=(x, top + 44), tgt_pt=(x, bottom))
+    return d.save(OUT, "10_idle_sequence")
+
+
+ALL = (journey_map, use_case, er_model, timer_states, idle_activity, process_asis,
+       process_tobe, components, classes, idle_sequence)
 
 
 if __name__ == "__main__":
