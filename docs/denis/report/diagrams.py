@@ -208,7 +208,7 @@ def timer_states():
            TEXT.format("left"))
     d.edge(running, idle, "[режим «спрашивать»] нет ввода<br>дольше порога / спорный интервал",
            lab + "exitX=1;exitY=0.3;entryX=0;entryY=0.3;")
-    d.edge(idle, running, "возврат / решение пользователя<br>(см. рисунок 5)",
+    d.edge(idle, running, "возврат / решение пользователя",
            lab + "exitX=0;exitY=0.75;entryX=1;entryY=0.75;verticalAlign=top;")
     d.edge(running, paused, "", ARROW + "exitX=0.9;exitY=1;entryX=1;entryY=0.5;" + ORTHO,
            points=[(671, 340), (900, 340), (900, 510)])

@@ -1,0 +1,175 @@
+{
+  "session": "10:00–12:30",
+  "no_input": "11:05–11:28",
+  "partial_break": "11:20–11:28",
+  "runs": [
+    {
+      "scenario": "break",
+      "mode": "manual",
+      "threshold_min": null,
+      "reference_min": 127,
+      "tracked_min": 150.0,
+      "error_min": 23.0
+    },
+    {
+      "scenario": "break",
+      "mode": "auto_pause",
+      "threshold_min": 5,
+      "reference_min": 127,
+      "tracked_min": 127.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "break",
+      "mode": "auto_pause",
+      "threshold_min": 10,
+      "reference_min": 127,
+      "tracked_min": 127.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "break",
+      "mode": "auto_pause",
+      "threshold_min": 15,
+      "reference_min": 127,
+      "tracked_min": 127.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "break",
+      "mode": "ask",
+      "threshold_min": 5,
+      "reference_min": 127,
+      "tracked_min": 127.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "break",
+      "mode": "ask",
+      "threshold_min": 10,
+      "reference_min": 127,
+      "tracked_min": 127.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "break",
+      "mode": "ask",
+      "threshold_min": 15,
+      "reference_min": 127,
+      "tracked_min": 127.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "work",
+      "mode": "manual",
+      "threshold_min": null,
+      "reference_min": 150,
+      "tracked_min": 150.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "work",
+      "mode": "auto_pause",
+      "threshold_min": 5,
+      "reference_min": 150,
+      "tracked_min": 127.0,
+      "error_min": -23.0
+    },
+    {
+      "scenario": "work",
+      "mode": "auto_pause",
+      "threshold_min": 10,
+      "reference_min": 150,
+      "tracked_min": 127.0,
+      "error_min": -23.0
+    },
+    {
+      "scenario": "work",
+      "mode": "auto_pause",
+      "threshold_min": 15,
+      "reference_min": 150,
+      "tracked_min": 127.0,
+      "error_min": -23.0
+    },
+    {
+      "scenario": "work",
+      "mode": "ask",
+      "threshold_min": 5,
+      "reference_min": 150,
+      "tracked_min": 150.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "work",
+      "mode": "ask",
+      "threshold_min": 10,
+      "reference_min": 150,
+      "tracked_min": 150.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "work",
+      "mode": "ask",
+      "threshold_min": 15,
+      "reference_min": 150,
+      "tracked_min": 150.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "partial",
+      "mode": "manual",
+      "threshold_min": null,
+      "reference_min": 142,
+      "tracked_min": 150.0,
+      "error_min": 8.0
+    },
+    {
+      "scenario": "partial",
+      "mode": "auto_pause",
+      "threshold_min": 5,
+      "reference_min": 142,
+      "tracked_min": 127.0,
+      "error_min": -15.0
+    },
+    {
+      "scenario": "partial",
+      "mode": "auto_pause",
+      "threshold_min": 10,
+      "reference_min": 142,
+      "tracked_min": 127.0,
+      "error_min": -15.0
+    },
+    {
+      "scenario": "partial",
+      "mode": "auto_pause",
+      "threshold_min": 15,
+      "reference_min": 142,
+      "tracked_min": 127.0,
+      "error_min": -15.0
+    },
+    {
+      "scenario": "partial",
+      "mode": "ask",
+      "threshold_min": 5,
+      "reference_min": 142,
+      "tracked_min": 142.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "partial",
+      "mode": "ask",
+      "threshold_min": 10,
+      "reference_min": 142,
+      "tracked_min": 142.0,
+      "error_min": 0.0
+    },
+    {
+      "scenario": "partial",
+      "mode": "ask",
+      "threshold_min": 15,
+      "reference_min": 142,
+      "tracked_min": 142.0,
+      "error_min": 0.0
+    }
+  ]
+}
