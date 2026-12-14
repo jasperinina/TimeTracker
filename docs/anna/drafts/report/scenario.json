@@ -1,0 +1,41 @@
+{
+  "profile": {
+    "name": "Глубокая работа",
+    "duration_min": 50,
+    "rules": [
+      "youtube.com",
+      "vk.com",
+      "t.me",
+      "c:\\users\\user\\appdata\\roaming\\telegram desktop\\telegram.exe"
+    ]
+  },
+  "active_limits": {
+    "sites": [
+      "youtube.com",
+      "vk.com",
+      "t.me"
+    ],
+    "apps": [
+      "c:\\users\\user\\appdata\\roaming\\telegram desktop\\telegram.exe"
+    ]
+  },
+  "after_stop": {
+    "limits_cleared": true,
+    "history": [
+      {
+        "profile": "Глубокая работа",
+        "start": "10:00",
+        "seconds": 1020,
+        "reason": "early_soft"
+      }
+    ]
+  },
+  "reopened": [
+    {
+      "profile": "Глубокая работа",
+      "start": "10:00",
+      "seconds": 1020,
+      "reason": "early_soft"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "normal": {
+    "cycles": 5,
+    "saved": 5,
+    "reasons": [
+      "completed",
+      "completed",
+      "completed",
+      "early_soft",
+      "early_soft"
+    ]
+  },
+  "crash": {
+    "cycles": 5,
+    "ok": 5
+  },
+  "sleep": {
+    "cycles": 5,
+    "ok": 5,
+    "freeze_s": 330
+  }
+}

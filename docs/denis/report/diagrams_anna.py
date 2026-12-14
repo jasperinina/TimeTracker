@@ -6,7 +6,8 @@
 
 from pathlib import Path
 
-from diagrams import ACTOR, ARROW, ASSOC, COMP, DEP, LBL, RETURN, TEXT, UC
+from diagrams import (ACT, ACTOR, ARROW, ASSOC, COMP, DEP, DOC, GROUP, LBL, ORTHO, OTHER, PLANNED,
+                      RETURN, STORE, TEXT, UC, _cls, _lanes)
 from drawio import Diagram, table_label
 
 OUT = Path(__file__).resolve().parents[2] / "anna" / "drafts" / "report"
@@ -383,7 +384,202 @@ def sequence_final():
     return d.save(OUT, "f4_sequence")
 
 
-FINAL = (use_case_final, er_model_final, session_states_final, sequence_final)
+def process_asis_final():
+    """Существующий способ сосредоточенной работы в NormDev."""
+    d = Diagram("Существующий процесс")
+    ys = _lanes(d, ["Исполнитель", "Компьютер исполнителя", "Руководитель"], 1180,
+                [190, 140, 110])
+    plan = d.node("Берёт задачу клиента и решает поработать без отвлечений", 80, ys[0] + 20,
+                  210, 70, ACT)
+    self_ctrl = d.node("Сам закрывает вкладки, выключает уведомления", 340, ys[0] + 20,
+                       210, 70, ACT)
+    q = d.node("Отвлекло уведомление или привычка?", 590, ys[0] + 5, 260, 100,
+               "rhombus;fillColor=#FFFFFF;strokeColor=#333333;")
+    back = d.node("Возвращается к задаче, когда заметит отвлечение", 890, ys[0] + 20, 230, 70,
+                  ACT)
+    browser = d.node("Браузер: документация, рабочие сервисы и отвлекающие сайты рядом",
+                     80, ys[1] + 35, 260, 70, DOC)
+    chats = d.node("Telegram: чаты клиентов и личные чаты в одном приложении", 380, ys[1] + 35,
+                   250, 70, DOC)
+    ext = d.node("Личное расширение-блокировщик – у кого-то есть, у кого-то нет", 680, ys[1] + 35,
+                 260, 70, DOC)
+    lead = d.node("Видит только итог: задача сделана позже срока", 340, ys[2] + 25, 260, 60, ACT)
+    lab = ARROW + LBL
+    d.edge(plan, self_ctrl, style=ARROW)
+    d.edge(self_ctrl, q, style=ARROW)
+    d.edge(q, back, "да", lab)
+    d.edge(q, plan, "нет – работа идёт", lab + ORTHO + "exitX=0.5;exitY=0;entryX=0.5;entryY=0;",
+           points=[(720, ys[0] + 2), (185, ys[0] + 2)])
+    d.edge(browser, q, style=DEP + ORTHO + "exitX=0.5;exitY=0;entryX=0.2;entryY=0.8;")
+    d.edge(chats, q, style=DEP + ORTHO + "exitX=0.5;exitY=0;entryX=0.5;entryY=1;")
+    d.edge(ext, q, "может ограничить сайты", DEP + LBL + ORTHO + "exitX=0.5;exitY=0;entryX=0.8;entryY=0.8;")
+    d.edge(back, lead, style=DEP + ORTHO + "exitX=0.5;exitY=1;entryX=1;entryY=0.5;")
+    d.node("сплошная стрелка – действия исполнителя; пунктир – источники отвлечений и средства; "
+           "сведений о сосредоточенной работе никто не собирает", 60, ys[2] + 120, 1100, 24,
+           TEXT.format("left"))
+    return d.save(OUT, "f5_process_asis")
+
+
+def process_tobe_final():
+    """Сосредоточенная работа с подсистемой и граница версии."""
+    d = Diagram("Процесс с подсистемой")
+    ys = _lanes(d, ["Исполнитель", "TimeTracker на компьютере исполнителя", "Браузер и ОС"],
+                1180, [120, 190, 150])
+    pick = d.node("Выбирает профиль и смотрит сводку ограничений", 80, ys[0] + 25, 220, 70, ACT)
+    work = d.node("Работает над задачей; рабочий таймер ведётся отдельно", 360, ys[0] + 25,
+                  240, 70, ACT)
+    stop = d.node("Завершает досрочно с подтверждением или ждёт окончания", 660, ys[0] + 25,
+                  250, 70, ACT)
+    look = d.node("Смотрит историю сессий", 960, ys[0] + 30, 170, 60, ACT)
+    svc = d.node("SessionService: снимок профиля, одна активная сессия, проверка раз в 1 с",
+                 80, ys[1] + 30, 280, 70, ACT)
+    clear = d.node("Снятие ограничений; после сбоя – при следующем запуске", 440, ys[1] + 30,
+                   250, 70, ACT)
+    db = d.node("Локальная база SQLite: профили и история", 800, ys[1] + 60, 230, 80, STORE)
+    ext = d.node("Расширение Chrome/Edge: правила сайтов", 80, ys[2] + 40, 240, 60, ACT)
+    hosts = d.node("Файл hosts: чёрный список сайтов", 380, ys[2] + 40, 220, 60, ACT)
+    proc = d.node("Процессы: закрытие запрещённых программ", 660, ys[2] + 40, 240, 60, ACT)
+    lab = ARROW + LBL
+    d.edge(pick, svc, "запуск", lab + "exitX=0.5;exitY=1;entryX=0.5;entryY=0;")
+    d.edge(pick, work, style=ARROW)
+    d.edge(work, stop, style=ARROW)
+    d.edge(stop, clear, style=ARROW + "exitX=0.5;exitY=1;entryX=0.5;entryY=0;")
+    d.edge(svc, ext, style=DEP + "exitX=0.3;exitY=1;entryX=0.5;entryY=0;")
+    d.edge(svc, hosts, style=DEP + ORTHO + "exitX=0.7;exitY=1;entryX=0.3;entryY=0;")
+    d.edge(svc, proc, style=DEP + ORTHO + "exitX=0.95;exitY=1;entryX=0.3;entryY=0;",
+           points=[(346, ys[2] + 15), (732, ys[2] + 15)])
+    d.edge(svc, db, style=DEP + ORTHO + "exitX=0.5;exitY=0;entryX=0.5;entryY=0;",
+           points=[(220, ys[1] + 15), (915, ys[1] + 15)])
+    d.edge(clear, db, style=DEP + "exitX=1;exitY=0.6;entryX=0;entryY=0.4;")
+    d.edge(db, look, style=DEP + ORTHO + "exitX=1;exitY=0.3;entryX=0.5;entryY=1;")
+    d.node("Граница текущей версии: подсистема индивидуальная, история хранится только на "
+           "компьютере исполнителя и руководителю не передаётся", 60, ys[2] + 160, 1100, 24,
+           TEXT.format("left") + "fontStyle=2;")
+    return d.save(OUT, "f6_process_tobe")
+
+
+def components_final():
+    d = Diagram("Компоненты")
+    comp = COMP + "arcSize=6;"
+    pkg = GROUP + "align=left;spacingLeft=8;"
+    inner = GROUP + "fillColor=#FFFFFF;align=left;spacingLeft=8;fontStyle=0;"
+    d.node("app/core – общая часть приложения", 20, 20, 320, 290, pkg)
+    main = d.node("<b>MainWindow</b><br>главное окно, раздел «Фокус» в меню", 40, 60, 280, 60,
+                  comp)
+    start = d.node("<b>app/main.py, startup.py</b><br>один экземпляр (QLockFile), "
+                   "снятие остатков при запуске", 40, 140, 280, 70, comp)
+    ui = d.node("<b>app/core/ui</b><br>тема, кнопки, поля, диалоги", 40, 230, 280, 60, comp)
+
+    d.node("app/focus – подсистема цифровой концентрации", 380, 20, 720, 560, pkg)
+    d.node("Слой интерфейса (app/focus/ui)", 400, 55, 680, 110, inner)
+    sec = d.node("<b>FocusSection</b><br>профили, редактор, активная сессия, история", 420, 90,
+                 330, 60, comp)
+    ctrl = d.node("<b>SessionController</b><br>проверка раз в 1 с", 770, 90, 290, 60, comp)
+    d.node("Доменный слой (без Qt)", 400, 180, 680, 110, inner)
+    prof = d.node("<b>ProfileService</b>, rules<br>проверка и нормализация", 420, 215, 300, 60,
+                  comp)
+    sess = d.node("<b>SessionService</b><br>запуск, завершение, восстановление, история", 740,
+                  215, 320, 60, comp)
+    d.node("Блокировщики (app/focus/blocker)", 400, 305, 680, 165, inner)
+    win = d.node("<b>WindowsBlocker</b><br>порядок применения и снятия", 600, 340, 300, 55, comp)
+    hb = d.node("<b>HostsBlocker</b>", 420, 410, 200, 45, comp)
+    pb = d.node("<b>ProcessBlocker</b>", 640, 410, 200, 45, comp)
+    bb = d.node("<b>BrowserBlocker</b>", 860, 410, 200, 45, comp)
+    host = d.node("<b>browser/host.py</b> – программа связи Native Messaging", 420, 500, 640,
+                  55, comp)
+
+    d.node("Хранилище", 20, 340, 320, 200, pkg)
+    orm = d.node("<b>SQLAlchemy</b> и <b>Alembic</b><br>focus_profile, focus_rule, "
+                 "focus_session", 40, 375, 280, 65, comp)
+    db = d.node("Файл SQLite normdev.db", 80, 455, 200, 65, STORE)
+
+    d.node("Операционная система и браузер", 1140, 20, 260, 560, pkg)
+    hosts = d.node("Файл hosts, ipconfig /flushdns", 1160, 380, 220, 55, comp)
+    procs = d.node("Процессы: psutil, QueryFullProcessImageNameW", 1160, 290, 220, 65, comp)
+    ext = d.node("<b>Расширение Chrome/Edge</b><br>declarativeNetRequest", 1160, 490, 220, 65,
+                 comp)
+    d.node("<b>app/timetracking</b><br>учёт времени (другая часть проекта); его сигналы "
+           "не завершают сессию", 1160, 70, 220, 90, OTHER)
+
+    dep = DEP + ORTHO
+    d.edge(main, sec, style=ARROW + "exitX=1;exitY=0.5;entryX=0;entryY=0.5;")
+    d.edge(start, sess, "recover()", DEP + LBL + ORTHO + "exitX=1;exitY=0.7;entryX=0.5;entryY=1;",
+           points=[(360, 189), (360, 296), (900, 296)])
+    d.edge(sec, ui, style=dep + "exitX=0.2;exitY=1;entryX=1;entryY=0.5;")
+    d.edge(sec, ctrl, style=DEP)
+    d.edge(sec, prof, style=DEP + "exitX=0.3;exitY=1;entryX=0.3;entryY=0;")
+    d.edge(ctrl, sess, style=DEP)
+    d.edge(sess, win, style=DEP + "exitX=0.4;exitY=1;entryX=0.7;entryY=0;")
+    d.edge(win, hb, style=ARROW)
+    d.edge(win, pb, style=ARROW)
+    d.edge(win, bb, style=ARROW)
+    d.edge(prof, orm, style=dep + "exitX=0;exitY=0.8;entryX=1;entryY=0.3;")
+    d.edge(orm, db, style=DEP)
+    d.edge(hb, hosts, style=dep + "exitX=0.5;exitY=1;entryX=0;entryY=0.5;",
+           points=[(520, 474), (1125, 474), (1125, 407)])
+    d.edge(pb, procs, style=dep + "exitX=0.5;exitY=1;entryX=0;entryY=0.5;",
+           points=[(740, 486), (1140, 486), (1140, 322)])
+    d.edge(bb, host, "policy.json", DEP + LBL)
+    d.edge(host, ext, "Native Messaging", DEP + LBL + ORTHO + "exitX=1;exitY=0.5;entryX=0;entryY=0.5;")
+    d.node("сплошная стрелка – создаёт / включает; пунктир – использует", 20, 600, 700, 24,
+           TEXT.format("left"))
+    return d.save(OUT, "f7_components")
+
+
+def classes_final():
+    d = Diagram("Классы")
+    box = ("rounded=0;align=left;verticalAlign=top;spacingLeft=6;spacingTop=2;"
+           "fillColor=#FFFFFF;strokeColor=#333333;")
+
+    def cls(name, attrs, methods, x, y, w, stereotype=""):
+        lines = len(attrs) + len(methods) + (1 if stereotype else 0)
+        h = 34 + 19 * lines + (10 if attrs else 0) + (10 if methods else 0)
+        return d.node(_cls(name, attrs, methods, stereotype), x, y, w, h, box)
+
+    sec = cls("FocusSection (Qt)", ["open_dialog"], ["create_profile(), edit_profile(id)",
+              "start_profile(id), stop_session(id)", "prepare_close()"], 20, 20, 330)
+    ctrl = cls("SessionController (QObject)", ["active: SessionInfo", "timer: QTimer 1 с"],
+               ["start(plan), stop(id), refresh()", "сигналы: changed, finished, recovered"],
+               400, 20, 340)
+    prof = cls("ProfileService", [], ["create(draft), update(id, draft)", "get(id), list()"],
+               20, 260, 300)
+    sess = cls("SessionService", ["_blocker: Blocker", "_now: () → datetime"],
+               ["preview(profile_id) → SessionPlan", "start(plan) → SessionInfo",
+                "stop(id), tick(), recover()", "active(), history()"], 380, 260, 360)
+    draft = cls("ProfileDraft", ["name, duration_min", "sites, apps", "site_mode, app_mode"], [],
+                20, 430, 300)
+    plan = cls("SessionPlan / SessionInfo", ["profile_name, duration_min, limits",
+               "started_at, planned_end_at, ended_at", "end_reason"], [], 20, 600, 360)
+    blk = cls("Blocker", ["simulated, warnings"], ["apply(limits)", "poll()", "clear()"],
+              800, 260, 240, "protocol")
+    mem = cls("MemoryBlocker", [], [], 800, 470, 160)
+    win = cls("WindowsBlocker", [], ["apply / poll / clear"], 1000, 470, 220)
+    hb = cls("HostsBlocker", [], ["apply(sites), clear()"], 820, 640, 220)
+    pb = cls("ProcessBlocker", ["mode, paths"], ["poll() → ScanResult"], 1060, 640, 230)
+    bb = cls("BrowserBlocker", ["revision, mode"], ["apply(sites, mode)", "poll(), clear()"],
+             1310, 640, 220)
+    lim = cls("Limits", ["sites, apps", "site_mode, app_mode"], [], 1100, 260, 220)
+    use = DEP
+    impl = "dashed=1;endArrow=block;endFill=0;endSize=12;"
+    comp = "endArrow=diamondThin;endFill=1;endSize=14;"
+    d.edge(sec, ctrl, style=use)
+    d.edge(sec, prof, style=use + ORTHO + "exitX=0.3;exitY=1;entryX=0.3;entryY=0;")
+    d.edge(ctrl, sess, style=use)
+    d.edge(prof, draft, style=use)
+    d.edge(sess, plan, style=use + ORTHO + "exitX=0.3;exitY=1;entryX=0.8;entryY=0;")
+    d.edge(sess, blk, style=use)
+    d.edge(blk, lim, style=use)
+    d.edge(mem, blk, style=impl)
+    d.edge(win, blk, style=impl)
+    for part in (hb, pb, bb):
+        d.edge(part, win, style=comp + ORTHO + "exitX=0.5;exitY=0;entryX=0.5;entryY=1;")
+    d.node("ромб – композиция (WindowsBlocker состоит из трёх блокировщиков); пустой треугольник "
+           "– реализация; пунктир – зависимость", 20, 800, 1300, 24, TEXT.format("left"))
+    return d.save(OUT, "f8_classes")
+
+
+FINAL = (use_case_final, er_model_final, session_states_final, sequence_final,
+         process_asis_final, process_tobe_final, components_final, classes_final)
 
 
 if __name__ == "__main__":
